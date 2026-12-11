@@ -1,7 +1,8 @@
 // ===== schermteksten (HUD) =====
 import { G, hourStr } from './game.js';
+import { P } from './pride.js';
 const $ = (id) => document.getElementById(id);
-let bannerT = 0, lastGoals = '', marks = [];
+let bannerT = 0, lastGoals = '', marks = [], lastInfo = null;
 export function initHud() {
   const m = $('marks'); for (let i = 0; i < 10; i++) { const d = document.createElement('div'); d.className = 'mark'; m.appendChild(d); marks.push(d); }
 }
@@ -11,7 +12,11 @@ export function updateHud(dt, project) {
   const p = G.player;
   bar('b-hp', p.health); bar('b-food', p.hunger); bar('b-water', p.thirst); bar('b-en', p.stamina);
   $('time').textContent = hourStr(); $('dayN').textContent = (G.night ? 'Nacht' : 'Dag') + ' ' + G.day;
-  const gs = G.goals.map(g => g.done ? 1 : 0).join('');
+  const gs = G.chapter + G.goals.map(g => (g.done ? 1 : 0) + g.text.length).join('');
+  $('chapN').textContent = 'Hoofdstuk ' + G.chapter; $('chapT').textContent = G.chapterName;
+  if (G.info !== lastInfo) { lastInfo = G.info; $('info').textContent = G.info; $('info').style.display = G.info ? 'block' : 'none'; }
+  const du = $('duel'); if (P.duel) { du.style.display = 'block'; $('dp').querySelector('b').style.width = Math.max(0, p.health) + '%'; $('dk').querySelector('b').style.width = Math.max(0, P.king.hp) + '%'; } else du.style.display = 'none';
+  const pt = $('ptr'); if (G.pointer && G.pointer.sx !== undefined) { pt.style.display = 'block'; pt.style.left = G.pointer.sx + 'px'; pt.style.top = G.pointer.sy + 'px'; $('ptrA').setAttribute('transform', 'rotate(' + G.pointer.deg.toFixed(0) + ')'); $('ptrL').textContent = G.pointer.label + ' ' + Math.round(G.pointer.d) + ' m'; } else pt.style.display = 'none';
   if (gs !== lastGoals) { lastGoals = gs; $('goalL').innerHTML = G.goals.map(g => `<li class="${g.done ? 'done' : ''}">${g.text}</li>`).join(''); }
   $('stanceTxt').textContent = p.act === 'rest' ? 'Rusten' : p.act === 'eat' ? 'Eten' : p.act === 'drink' ? 'Drinken' : p.stalk ? 'Sluipen' : p.speed > 7 ? 'Sprint' : p.tired ? 'Buiten adem' : 'Lopen';
   const s = G.stealth, eb = $('eye').firstChild; eb.style.width = (s * 100) + '%'; eb.style.background = s >= 1 ? '#ff6b4a' : s > 0.38 ? '#f0a04a' : '#e8c27a';
@@ -26,8 +31,9 @@ export function updateHud(dt, project) {
     if (n >= marks.length) break; if (!q.vis || q.state === 'down' || q.alert < 0.38) continue;
     const pos = project(q.x, q.y + q.S.sh + 1.0, q.z); if (!pos) continue;
     const m = marks[n++]; m.style.display = 'block'; m.style.left = pos.x + 'px'; m.style.top = pos.y + 'px';
-    const hot = q.state === 'flee'; m.textContent = hot ? '!' : '?'; m.classList.toggle('hot', hot); m.style.opacity = hot ? Math.max(0, 1 - (q.zig % 100) * 0.0) : 1;
+    const hot = q.state === 'flee'; m.style.fontSize = ''; m.textContent = hot ? '!' : '?'; m.classList.toggle('hot', hot); m.style.opacity = hot ? Math.max(0, 1 - (q.zig % 100) * 0.0) : 1;
   }
+  for (const k of G.marks) { if (n >= marks.length) break; const pos = project(k.x, k.y, k.z); if (!pos) continue; const m = marks[n++]; m.style.display = 'block'; m.style.left = pos.x + 'px'; m.style.top = pos.y + 'px'; m.textContent = k.text; m.classList.toggle('hot', !!k.hot); m.style.fontSize = k.text.length > 1 ? '13px' : ''; }
   for (; n < marks.length; n++) marks[n].style.display = 'none';
 }
 export function setWind(deg) { $('windA').setAttribute('transform', `rotate(${deg.toFixed(1)})`); }

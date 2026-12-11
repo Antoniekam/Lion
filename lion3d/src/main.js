@@ -10,7 +10,8 @@ import { makeDetailTextures, makeHeightTexture, makeTerrain, makeWater } from '.
 import { makeGrass } from './grass.js';
 import { makeFlora } from './flora.js';
 import { makeSky } from './sky.js';
-import { G, initGame, update } from './game.js';
+import { G, initGame, update, goal } from './game.js';
+import { P, initPride, onKill, setChapter } from './pride.js';
 import { initHud, updateHud, banner, setWind } from './hud.js';
 import { initAudio, ambience, sfx, setMute } from './audio.js';
 import { clamp, lerp, smooth } from './util.js';
@@ -42,7 +43,7 @@ const water = makeWater(heightT, tex.macro); scene.add(water);
 const grass = makeGrass(Q.grass, Q.blades, heightT, terrain.tintT); scene.add(grass.mesh);
 const flora = makeFlora(tex.rock); scene.add(flora.group);
 const sky = makeSky(scene, Q.shadow);
-initGame(scene); initHud();
+initGame(scene); initPride(scene); initHud();
 
 // stof en zwevende pluisjes
 const dustTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,0.9)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
@@ -111,16 +112,17 @@ const _v = new THREE.Vector3();
 function project(x, y, z) { _v.set(x, y, z).project(camera); if (_v.z > 1 || Math.abs(_v.x) > 1.1 || Math.abs(_v.y) > 1.1) return null; return { x: (_v.x * 0.5 + 0.5) * window.innerWidth, y: (-_v.y * 0.5 + 0.5) * window.innerHeight }; }
 
 // ---------- invoer ----------
-const keys = {}, inp = { mx: 0, mz: 0, sprint: false, stalkToggle: false, leapPressed: false, actPressed: false, restToggle: false };
+const keys = {}, inp = { mx: 0, mz: 0, sprint: false, stalkToggle: false, leapPressed: false, actPressed: false, restToggle: false, followToggle: false };
 let paused = false, photo = false, mouseMove = false, rdrag = false, mouse = { x: 0, y: 0 }, lastM = { x: 0, y: 0 };
 window.addEventListener('keydown', (e) => {
   if (e.repeat) { if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault(); return; }
   keys[e.code] = true;
-  if (!G.started) { if (e.code === 'Enter') start(); return; }
+  if (!G.started) { if (e.code === 'Enter') start(!!localStorage.getItem(SAVE)); return; }
   if (e.code === 'KeyC' || e.code === 'ControlLeft') inp.stalkToggle = true;
   if (e.code === 'Space') { inp.leapPressed = true; e.preventDefault(); }
   if (e.code === 'KeyE') inp.actPressed = true;
   if (e.code === 'KeyZ') inp.restToggle = true;
+  if (e.code === 'KeyF') inp.followToggle = true;
   if (e.code === 'KeyR' && !G.dead) { sfx.roar(); G.shake = 0.3; for (const q of G.prey) if (Math.hypot(q.x - G.player.x, q.z - G.player.z) < 90) q.alert = Math.min(1, q.alert + 0.7); }
   if (e.code === 'KeyP' || e.code === 'Escape') { paused = !paused; $('pause').style.display = paused ? 'block' : 'none'; }
   if (e.code === 'F8') { photo = !photo; $('hud').classList.toggle('hide', photo); e.preventDefault(); }
@@ -160,25 +162,50 @@ function readInput(dt) {
 // ---------- gebeurtenissen ----------
 function handleEvents() {
   for (const e of G.events) {
-    if (e.type === 'kill') { banner('Prooi gevangen', e.text); sfx.hit(); }
+    if (e.type === 'kill') { banner(e.by ? 'De troep jaagt mee' : 'Prooi gevangen', e.text); sfx.hit(); onKill(e); if (!e.by) for (const l of P.lions) l.tired = Math.max(l.tired, 25); save(); }
+    else if (e.type === 'chapterStart') { banner('Hoofdstuk ' + e.n, e.text, 4.5); save(); }
+    else if (e.type === 'duel') { banner('Duel', e.text, 3); sfx.roar(); }
+    else if (e.type === 'crown') { banner('Overwinning', e.text, 6); sfx.chapter(); setTimeout(() => sfx.roar(), 900); save(); }
+    else if (e.type === 'lost') { banner('', e.text, 4); }
+    else if (e.type === 'hurt') { sfx.hit(); }
+    else if (e.type === 'hit') { sfx.hit(); if (!e.quiet) banner('', e.text, 1.2); }
+    else if (e.type === 'info') banner('', e.text, 2);
     else if (e.type === 'miss') { banner('', e.text, 2); sfx.miss(); }
-    else if (e.type === 'goal') { banner('Doel behaald', e.text, 2.6); sfx.goal(); }
-    else if (e.type === 'chapter') { setTimeout(() => { banner('Zwerver', e.text, 6); sfx.chapter(); }, 3000); }
+    else if (e.type === 'goal') { banner('Doel behaald', e.text, 2.6); sfx.goal(); save(); }
+    else if (e.type === 'chapter') { setTimeout(() => { banner(G.chapterName, e.text, 3.5); sfx.chapter(); }, 2600); }
     else if (e.type === 'dawn') banner('Zonsopkomst', e.text, 3);
     else if (e.type === 'leap') sfx.leap();
     else if (e.type === 'splash' || e.type === 'drink') sfx.splash();
     else if (e.type === 'spotted') sfx.spotted();
     else if (e.type === 'tired') banner('', e.text, 1.5);
-    else if (e.type === 'dead') { $('overP').textContent = e.text; setTimeout(() => { $('over').style.display = 'flex'; }, 1800); }
+    else if (e.type === 'dead') { localStorage.removeItem(SAVE); $('overP').textContent = e.text; setTimeout(() => { $('over').style.display = 'flex'; }, 1800); }
   }
   G.events.length = 0;
 }
-function start() {
-  if (G.started) return; G.started = true; initAudio();
-  $('title').style.opacity = 0; setTimeout(() => { $('title').style.display = 'none'; }, 800); $('hud').classList.remove('hide');
-  cam.tyaw = cam.yaw; banner('Hoofdstuk 1', 'Zwerver', 4.5);
+// ---------- opslaan ----------
+const SAVE = 'lion3d-save-v1';
+function save() {
+  if (!G.started || G.dead || P.duel) return; const p = G.player;
+  try { localStorage.setItem(SAVE, JSON.stringify({ v: 1, time: G.time, day: G.day, chapter: G.chapter, done: G.goals.filter(g => g.done).map(g => g.id), chapterDone: G.chapterDone, kills: G.kills, wind: G.wind.ang, p: { x: p.x, z: p.z, h: p.h, hunger: p.hunger, thirst: p.thirst, health: p.health, stamina: p.stamina }, pride: { owned: P.owned, band: P.band, food: P.food, follow: P.follow, kingGone: P.kingGone } })); } catch (e) { }
 }
-$('start').addEventListener('click', start);
+function load() {
+  let s; try { s = JSON.parse(localStorage.getItem(SAVE)); } catch (e) { } if (!s || s.v !== 1) return false;
+  const p = G.player; G.time = s.time; G.day = s.day; G.kills = s.kills; G.wind.ang = s.wind || 0; Object.assign(p, s.p);
+  setChapter(s.chapter, true); for (const g of G.goals) if (s.done.includes(g.id)) g.done = true; G.chapterDone = s.chapterDone;
+  Object.assign(P, s.pride); P.day = G.day;
+  if (P.owned || P.kingGone) { P.kingGone = true; P.king.A.root.visible = false; for (const l of P.lions) { l.x = p.x + Math.cos(l.i) * 6; l.z = p.z + Math.sin(l.i) * 6; } }
+  cam.x = p.x; cam.z = p.z; return true;
+}
+setInterval(save, 15000);
+function start(cont) {
+  if (G.started) return; if (cont === true) load(); else localStorage.removeItem(SAVE);
+  G.started = true; initAudio();
+  $('title').style.opacity = 0; setTimeout(() => { $('title').style.display = 'none'; }, 800); $('hud').classList.remove('hide');
+  cam.tyaw = cam.yaw; banner('Hoofdstuk ' + G.chapter, G.chapterName, 4.5);
+}
+$('start').addEventListener('click', () => start(false));
+if (localStorage.getItem(SAVE)) { $('cont').style.display = 'inline-block'; $('start').textContent = 'Nieuw leven'; }
+$('cont').addEventListener('click', () => start(true));
 $('again').addEventListener('click', () => location.reload());
 document.querySelectorAll('#title .q a').forEach(a => { a.classList.toggle('on', a.dataset.q === QUAL); a.addEventListener('click', () => { localStorage.setItem('lion3d-q', a.dataset.q); location.search = '?q=' + a.dataset.q; }); });
 
@@ -189,7 +216,7 @@ function frame(dt) {
   const sdt = dt * (G.slow > 0 ? 0.3 : 1);
   if (!paused) {
     update(sdt, inp, cam);
-    inp.stalkToggle = inp.leapPressed = inp.actPressed = inp.restToggle = false;
+    inp.stalkToggle = inp.leapPressed = inp.actPressed = inp.restToggle = inp.followToggle = false;
     T += sdt;
     handleEvents();
     // stof bij rennen
@@ -213,6 +240,7 @@ function frame(dt) {
   grade.uniforms.uNight.value = 1 - sky.dayF; grade.uniforms.uWarm.value = sky.duskF; grade.uniforms.uHurt.value = G.player.health < 35 ? 0.5 - G.player.health / 70 : 0;
   // geluid
   ambience('savanne_dag', 0.5 * sky.dayF); ambience('savanne_nacht', 0.55 * (1 - sky.dayF));
+  if (G.pointer) { const dx = G.pointer.x - cam.x, dz = G.pointer.z - cam.z, d = Math.hypot(dx, dz) || 1, fx = -Math.cos(cam.yaw), fz = -Math.sin(cam.yaw); const sx = (dx * -fz + dz * fx) / d, sy = -(dx * fx + dz * fz) / d, rad = Math.min(window.innerWidth, window.innerHeight) * 0.34; G.pointer.sx = window.innerWidth / 2 + sx * rad; G.pointer.sy = window.innerHeight / 2 + sy * rad; G.pointer.deg = Math.atan2(sx, -sy) * 180 / Math.PI; G.pointer.d = Math.hypot(G.pointer.x - G.player.x, G.pointer.z - G.player.z); }
   if (!photo && G.started) { updateHud(dt, project); setWind((Math.atan2(G.wind.z, G.wind.x) - (cam.yaw + Math.PI)) * 180 / Math.PI + 90); }
   composer.render();
 }
@@ -224,7 +252,7 @@ function loop(now) {
   if (fpsAcc > 2) { const fps = fpsN / fpsAcc; fpsNow = fps; window.LION.fps = fps; fpsAcc = 0; fpsN = 0; if (fps < 28) lowT++; else lowT = 0; if (lowT >= 2) { lowT = 0; const gi = grass.mesh.geometry; if (gi.instanceCount > 20000) gi.instanceCount = Math.max(20000, gi.instanceCount * 0.75 | 0); else if (renderer.getPixelRatio() > 1) { renderer.setPixelRatio(1); resize(); } } }
   requestAnimationFrame(loop);
 }
-window.LION = { G, W, cam, frame, update, start, inp, keys, sky, renderer, scene, camera, THREE, setPaused: (v) => { paused = v; } };
+window.LION = { G, W, P, cam, frame, update, save, load, setChapter, start, inp, keys, sky, renderer, scene, camera, THREE, setPaused: (v) => { paused = v; } };
 frame(0.016);
 $('load').style.opacity = 0; setTimeout(() => $('load').remove(), 700);
 if (!qs.get('manual')) requestAnimationFrame((t) => { last = t; loop(t); });

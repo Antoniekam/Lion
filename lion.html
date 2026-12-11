@@ -3276,10 +3276,15 @@ const SND_FILES={koe:['koe','koe2'],hond:['hond','hond2'],brul:['brul','brul2','
   dag:['savanne_dag'],nacht:['savanne_nacht'],regen:['regen']};
 const SND={};
 function loadSounds(){for(const k in SND_FILES){SND[k]=[];for(const f of SND_FILES[k])for(const ext of ['mp3','ogg','wav']){const a=new Audio();a.preload='auto';a.src='sounds/'+f+'.'+ext;
-  a.addEventListener('canplaythrough',()=>{if(!SND[k].some(x=>x.f===f)){SND[k].push({f,a});if(['dag','nacht','regen'].includes(k)){a.loop=true;a.volume=0}}},{once:true});a.addEventListener('error',()=>{},{once:true})}}}
+  a.addEventListener('canplaythrough',()=>{if(!SND[k].some(x=>x.f===f)){SND[k].push({f,a});if(['dag','nacht','regen'].includes(k)){a.volume=0}}},{once:true});a.addEventListener('error',()=>{},{once:true})}}}
 try{loadSounds()}catch(e){}
 function playFile(k,v){const L=SND[k];if(!L||!L.length)return false;if(muted||v<=.02)return true;try{const a=L[rint(0,L.length-1)].a.cloneNode();a.volume=clamp(v,0,1);a.play().catch(()=>{})}catch(e){}return true}
-function ambFiles(){for(const[k,vol]of[['dag',(1-NF)*.35],['nacht',NF*.4],['regen',rainA*.45]]){const L=SND[k];if(!L||!L.length)continue;const a=L[0].a;const tv=muted||state!=='play'?0:vol;a.volume=clamp(a.volume+(tv-a.volume)*.05,0,1);if(tv>.01&&a.paused)a.play().catch(()=>{})}}
+// achtergrondlussen: twee spelers per geluid die in elkaar overvloeien (geen hoorbare naad bij het herhalen)
+function ambFiles(){const F=2.5;for(const[k,vol]of[['dag',(1-NF)*.4*(1-.75*rainA)],['nacht',NF*.45*(1-.6*rainA)],['regen',rainA*.5]]){const L=SND[k];if(!L||!L.length)continue;const o=L[0];if(!o.b){o.b=o.a.cloneNode();o.b.volume=0;o.g=0}
+  const tv=muted||state!=='play'?0:vol;o.g+=(tv-o.g)*.02;const d=o.a.duration||0;
+  if(tv<=.01&&o.g<.01){o.g=0;if(!o.a.paused)o.a.pause();if(!o.b.paused)o.b.pause();continue}
+  if(o.a.paused&&o.b.paused){if(o.a.ended)o.a.currentTime=0;o.a.play().catch(()=>{})}
+  for(const[x,y]of[[o.a,o.b],[o.b,o.a]]){if(x.paused)continue;const t=x.currentTime;let e=1;if(d>F*3){e=Math.max(0,Math.min(1,t/F,(d-t)/F));if(t>d-F&&y.paused){y.currentTime=0;y.volume=0;y.play().catch(()=>{})}}x.volume=clamp(o.g*e,0,1)}}}
 function audioInit(){if(AC)return;try{AC=new(window.AudioContext||window.webkitAudioContext)();master=AC.createGain();master.gain.value=.55;master.connect(AC.destination);
   const b=AC.createBuffer(1,AC.sampleRate*2,AC.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;NB=b;startAmbient()}catch(e){AC=null}}
 function startAmbient(){
@@ -3290,7 +3295,7 @@ function startAmbient(){
   const l3=AC.createOscillator();l3.frequency.value=.7;const l3g=AC.createGain();l3g.gain.value=.5;l3.connect(l3g);l3g.connect(l2g.gain);
   l2.connect(l2g);l2g.connect(am.gain);crickG=AC.createGain();crickG.gain.value=0;o.connect(am);am.connect(crickG);crickG.connect(master);o.start();l2.start();l3.start();
 }
-function ambientTick(){try{ambFiles()}catch(e){}if(!AC)return;const t=AC.currentTime;master.gain.setTargetAtTime(muted?0:.55,t,.1);crickG.gain.setTargetAtTime(.01*NF*(SND.nacht&&SND.nacht.length?0:1),t,1);windG.gain.setTargetAtTime(.03*(1-NF*.6),t,1)}
+function ambientTick(){if(!AC)return;const t=AC.currentTime;master.gain.setTargetAtTime(muted?0:.55,t,.1);crickG.gain.setTargetAtTime(.01*NF*(SND.nacht&&SND.nacht.length?0:1),t,1);windG.gain.setTargetAtTime(.03*(1-NF*.6)*(SND.dag&&SND.dag.length?.25:1),t,1)}
 function sv(pt){if(!AC||muted)return 0;const A=pride&&pride[active];if(!pt||!A)return 1;return clamp(1-dist(pt,A)/(700/Math.min(1,Z)),0,1)}
 function okSfx(n,cd){if(!AC||muted)return false;if((sfxCD[n]||0)>AC.currentTime)return false;sfxCD[n]=AC.currentTime+cd;return true}
 function env(g,t,a,peak,dec){g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(peak,t+a);g.gain.exponentialRampToValueAtTime(.0005,t+a+dec)}
@@ -4429,6 +4434,7 @@ function loop(now){
   momentTick(rdt);zoomTick(rdt);alarmTick(rdt);if(CINE)CINE.t+=rdt;
   if(state==='play'&&!paused&&!helpOpen&&!treeOpen&&!holOpen&&!bigMap&&!logOpen&&!perkQ.length&&!CHOICE&&!CINE)for(let i=0;i<simSpeed&&state==='play';i++)update(dt);
   if(auto&&perkQ.length){const q=perkQ.shift();givePerk(q.l,autoPerk(q.l,q.o))}
+  if(AC){try{ambFiles()}catch(e){}}
   if(AC&&now-lastAmb>500){lastAmb=now;ambientTick()}
   if(state==='play'&&now-lastSave>30000){lastSave=now;saveGame(false)}
   draw();

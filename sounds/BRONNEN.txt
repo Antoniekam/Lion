@@ -7,5 +7,9 @@ brul.mp3, hyena.mp3, olifant.mp3, plons.mp3
   Gebruiksrechten volgen het ElevenLabs-abonnement van het account
   (commercieel gebruik vereist een betaald abonnement).
 
+savanne_dag.mp3, savanne_nacht.mp3, regen.mp3 (achtergrondlussen)
+  Zelfde bron en account, 11 december 2026. Bewerking: bijgeknipt, volume gelijkgetrokken
+  (ca. -23 LUFS); regen is extra gelijkmatig gemaakt. Het spel laat ze naadloos overvloeien.
+
 Het spel laadt automatisch sounds/<naam>.mp3 (of .ogg/.wav); ontbreekt een bestand,
 dan klinkt het nagemaakte WebAudio-geluid. Namen: zie SND_FILES in lion.html.

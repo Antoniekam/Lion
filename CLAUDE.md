@@ -50,7 +50,7 @@ basis · wereld · concurrenten (luipaard, jachtluipaard, wilde honden) · water
 - Duel: de rest van de wereld staat stil; camera centreert op het duel.
 
 ## Geluid
-Alles wordt met WebAudio gesynthetiseerd. Echte bestanden in `sounds/` vervangen dat automatisch (`SND_FILES` → `sounds/<naam>.mp3|ogg|wav`). In de repo aanwezig: **brul, hyena, olifant, plons** (gemaakt met ElevenLabs Sound Effects, flow `BAisGBOraEjns1u8ghnv`; stilte aan begin/eind weggeknipt; bron in `sounds/BRONNEN.txt`). Niet in de repo: savanne_dag, savanne_nacht, regen, koe(2), hond(2) (ESC-50, **CC BY-NC: niet commercieel**, stonden alleen lokaal bij Antonie); die blijven online dus gesynthetiseerd. Trailermuziek: ElevenLabs Music, gemonteerd met `promo/muziek.sh`.
+Alles wordt met WebAudio gesynthetiseerd. Echte bestanden in `sounds/` vervangen dat automatisch (`SND_FILES` → `sounds/<naam>.mp3|ogg|wav`). In de repo aanwezig: **brul, hyena, olifant, plons** en de achtergrondlussen **savanne_dag, savanne_nacht, regen** (allemaal ElevenLabs Sound Effects, flow `BAisGBOraEjns1u8ghnv`; bron in `sounds/BRONNEN.txt`). De lussen spelen via `ambFiles()` (elke frame): twee spelers per geluid die 2,5 s in elkaar overvloeien, zodat de naad niet hoorbaar is; nagemaakte krekels gaan uit zodra savanne_nacht geladen is. Niet in de repo: koe(2), hond(2), klap, succes; die blijven gesynthetiseerd. Trailermuziek: ElevenLabs Music, gemonteerd met `promo/muziek.sh`.
 
 ## Openstaande ideeën
 - Welpen opvoeden (spelen, leren jagen, eigenschappen als volwassene).
@@ -59,4 +59,4 @@ Alles wordt met WebAudio gesynthetiseerd. Echte bestanden in `sounds/` vervangen
 - Bosbrand/onweer in de droogte; ziekte-uitbraak; spelmodi/scenario's/prestaties.
 - Vaardigheden: erfenis (erfgenaam erft 1 vaardigheid), upgrades naar niveau 2.
 - Geschenk zichtbaar maken (leeuwin sleept karkas naar de grens).
-- Echte geluiden voor savanne-achtergrond, regen, koe, hond, klap, succes (commercieel bruikbaar).
+- Echte geluiden voor koe, hond, klap, succes (commercieel bruikbaar).

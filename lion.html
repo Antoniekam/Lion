@@ -460,7 +460,7 @@ function inherit(m,f){const t={},mb=m.base||m.tr,fb=f.base||f.tr;for(const k in 
 function ageSpd(l){const a=l.age;if(a<2)return .55+.2*a/2;if(a<3)return 1.05;if(a<8)return 1;return Math.max(.7,1-(a-8)*.05)}
 function ageStr(l){const a=l.age;if(a<2)return .3;if(a<3)return .85;if(a<9)return 1;return Math.max(.6,1-(a-9)*.07)}
 const effSpeed=l=>(1-.08*Math.min(30,l.fat||0)/30)*((l.thirst??100)<25?.85:1)*((l.hunger??100)<25?.85:1)*injMul(l,'poot')*spdM(l.tr.speed)*(l.male?.9:1)*ageSpd(l)*(l.hero?1+.008*((l.level||1)-1):1+RB_SPD[l.rank||0]);
-const effStr=l=>((l.hunger??100)<25?.85:1)*(regRel(l)>0?1.15:1)*injMul(l,'schouder')*strM(l.tr.strength)*(l.male?1.4:1)*ageStr(l)*(l.hero?(1+.025*((l.level||1)-1))*(1+.03*LEGENDS.length)*((l.mourn||0)>time?.9:1):1+RB_STR[l.rank||0])*(l.alfaB?1.2:1)*(l.team===PT&&!PT.zw&&FAME>=250&&HERO&&l!==HERO&&!isCub(l)&&Math.abs(l.x-HERO.x)<400&&Math.abs(l.y-HERO.y)<400?1.1:1);
+const effStr=l=>((l.hunger??100)<25?.85:1)*(regRel(l)>0?1.15:1)*injMul(l,'schouder')*strM(l.tr.strength)*(l.male?1.4:1)*ageStr(l)*(l.hero?(1+.025*((l.level||1)-1))*(1+.03*LEGENDS.length)*((l.mourn||0)>time?.9:1):1+RB_STR[l.rank||0])*(l.alfaB?1.2:1)*(l.hero&&l._samen?l._samen:1)*(l.team===PT&&!PT.zw&&FAME>=250&&HERO&&l!==HERO&&!isCub(l)&&Math.abs(l.x-HERO.x)<400&&Math.abs(l.y-HERO.y)<400?1.1:1);
 function newName(male){const list=male?M_NAMES:F_NAMES;const free=list.filter(n=>!usedNames.has(n));
   let n=free.length?free[rint(0,free.length-1)]:null;
   if(!n){const base=list[rint(0,list.length-1)];for(const r of['II','III','IV','V','VI','VII','VIII','IX','X']){if(!usedNames.has(base+' '+r)){n=base+' '+r;break}}if(!n)n=base+' '+usedNames.size}
@@ -480,7 +480,7 @@ function init(){
   let sp=null,bd=-1;for(let i=0;i<60;i++){const e=rint(0,3),u=rnd(300,WORLD-300);const p=e===0?{x:130,y:u}:e===1?{x:WORLD-130,y:u}:e===2?{x:u,y:130}:{x:u,y:WORLD-130};
     if(inWater(p,90))continue;const d=Math.min(...rivalDens.map(D=>dist(p,D)));if(d>bd){bd=d;sp=p}}
   den={x:sp.x,y:sp.y};
-  PT=makeTeam(0,'jouw troep','#ffd27a',den,true);PT.zw=true;PT.pol=JSON.parse(JSON.stringify(POL_DEF));ap=PT.B;pride=PT.lions;teams=[PT];
+  PT=makeTeam(0,'jouw troep','#ffd27a',den,true);PT.zw=true;PT.pol=JSON.parse(JSON.stringify(POL_DEF));CHAP=0;CHAP_ST={groupHunts:0};troopIds=null;ap=PT.B;pride=PT.lions;teams=[PT];
   HERO=makeHero(den.x,den.y);
   active=0;prey=[];carcasses=[];bones=[];parts=[];msgs=[];time=0;herdId=0;spawnT=0;kills=0;births=0;shake=0;scent=false;
   spawnHippos();for(let i=0;i<9;i++){regSpawnT=0;regSpawn(0)}spawnPreds();curReg=-1;regT=0;regSpawnT=3;if(Math.random()<.5)spawnOldElephant();
@@ -685,7 +685,7 @@ cv.addEventListener('contextmenu',e=>{
 });
 
 // ================= beweging leeuwen =================
-function spdMul(l,mode){let m=l.lead?1.1:1;if(mode==='sprint'){if(has(l,'sprinter'))m*=1.1;if(l.team===PT&&tperks.includes('jagers'))m*=1.05}return m}
+function spdMul(l,mode){let m=(l.lead?1.1:1)*troopSpd(l);if(mode==='sprint'){if(has(l,'sprinter'))m*=1.1;if(l.team===PT&&tperks.includes('jagers'))m*=1.05}return m}
 function dragFactor(l){if(!l.drag)return 1;return(l.drag.type==='gazelle'||l.drag.type==='hyena'?.8:l.drag.type==='buffel'||l.drag.type==='oudeolifant'||l.drag.type==='kalf'?.45:.6)*(l.team.lions.some(o=>o!==l&&!isCub(o)&&dist(o,l.drag)<45)?1.5:1)}
 function steer(l,tx,ty,mode,dt,stop=6,arrive=true){
   if(mode==='sprint'&&(l.tired||l.stamina<=0||isCub(l)))mode='trot';
@@ -1019,9 +1019,9 @@ function physLion(l,dt){
   l.prevMode=l.mode;
   const home=atDen(l);
   if(l.mode==='sprint'&&s>120){
-    l.stamina-=34/enM(l.tr.endurance)*(has(l,'adem')?.7:1)*dt;if(l.stamina<=0){l.stamina=0;l.tired=true;if(l===pride[active])msgOnce('tired',l.name+' is uitgeput – even op adem komen',6)}
+    l.stamina-=34/enM(l.tr.endurance)*(has(l,'adem')?.7:1)*(1+.9*heatF())*dt;if(l.stamina<=0){l.stamina=0;l.tired=true;if(l===pride[active])msgOnce('tired',l.name+' is uitgeput – even op adem komen',6)}
     if(Math.random()<dt*22&&onScreen(l,60))emit(l.x-Math.cos(l.a)*14+rnd(-4,4),l.y-Math.sin(l.a)*14+rnd(-4,4),{vx:-l.vx*.15+rnd(-15,15),vy:-l.vy*.15+rnd(-15,15),life:rnd(.6,1),s:rnd(3,5),g:rnd(12,20),col:'205,175,115',a:.5});
-  }else if(l.mode!=='grab')l.stamina=Math.min(100,l.stamina+(l.tired?8:s<10?16:10)*(home?1.7:1)*injMul(l,'flank')*(regRel(l)<0?.65:1)*(l.thirst<25?.6:1)*dt);
+  }else if(l.mode!=='grab')l.stamina=Math.min(100,l.stamina+(l.tired?8:s<10?16:10)*(home?1.7:1)*(1-.35*heatF()*(shadeOK(l,s)?0:1))*injMul(l,'flank')*(regRel(l)<0?.65:1)*(l.thirst<25?.6:1)*dt);
   if(l.tired&&l.stamina>60)l.tired=false;
   const resting=home&&s<10;
   if(l.thirst==null)l.thirst=100;
@@ -1232,7 +1232,7 @@ function updatePrey(p,dt,hc){
      if(killer&&killer.hero&&has(killer,'bloed'))killer.health=Math.min(100,killer.health+12);
      if(mine&&killer&&killer.team===PT){if(killer.job==='jager')DAYLOG.kJ++;else DAYLOG.kY++;const heroIn=HERO&&(killer===HERO||dist(HERO,p)<250);if(!tut&&!practice)addFame(heroIn?(p.type==='buffel'?5:SMALLP(p.type)?1:2):.5,'');if(heroIn&&p.type==='giraf'){STAT.giraf=(STAT.giraf||0)+1;addFame(12,'');if(first('giraf')){moment('Giraffenjager!',HERO.name+' en zijn troep vellen een giraf',HERO);story('Velde met zijn troep een giraf')}}if(heroIn&&p.type==='buffel'){STAT.buffel++;addFame(8,'');if(first('buffel')){moment('Buffeldoder!',HERO.name+' velt zijn eerste buffel',HERO);story('Velde zijn eerste buffel')}}if(heroIn&&(p.type==='kalf'||p.type==='oudeolifant')){STAT.olifant++;addFame(15,'');if(first('olifant')){moment('Olifant!',HERO.name+' brengt een olifant neer',HERO);story('Bracht een '+(p.type==='kalf'?'olifantenkalf':'oude olifant')+' neer')}}
        if(killer===HERO&&first('kill')){moment('Eerste prooi',HERO.name+' heeft zijn eerste eigen vangst: een '+({gnu:'gnoe',kalf:'olifantenkalf',oudeolifant:'oude olifant'}[p.type]||p.type),HERO);story('Ving zijn eerste prooi: een '+({gnu:'gnoe'}[p.type]||p.type))}}
-     if(mine&&killer&&killer.team===PT)GE('hunt',{type:p.type,bon:res?res.bon:[],stars:res?res.stars:1,night:NF>.5,migr:!!p.migrate})}
+     if(mine&&killer&&killer.team===PT)GE('hunt',{type:p.type,bon:res?res.bon:[],stars:res?res.stars:1,night:NF>.5,migr:!!p.migrate,x:p.x,y:p.y,killer})}
     dust(p.x,p.y,22,90);blood(p.x,p.y,14,90);if(dist(p,pride[active])<600)shake=Math.max(shake,mine?7:3);sfxThud(sv(p));if(mine)msg(d.name+' gevangen!');else if(dist(p,pride[active])<700)msgOnce('rk'+killer.team.id,'De '+killer.team.name+' vangt een '+d.name.toLowerCase(),12)}
 }
 
@@ -1580,7 +1580,7 @@ function drawHelp(){
 // ================= banners, events =================
 let banners=[],slowT=0;
 function banner(title,sub,col){logAdd('★ '+title+(sub?' – '+sub:''),true);banners.push({title,sub,col:col||'#f0c76a',t:3.2});if(banners.length>2)banners.shift()}
-function GE(ev,d){try{goalEvent(ev,d||{});achEvent(ev,d||{})}catch(e){console.error(e)}}
+function GE(ev,d){try{goalEvent(ev,d||{});achEvent(ev,d||{});troopEvent(ev,d||{})}catch(e){console.error(e)}}
 
 // ================= jachtscore =================
 let huntStats={hunts:0,best:0,unseen:0};
@@ -3325,7 +3325,7 @@ function update(dt){
   {if(Math.floor((time-dt)/DAY)!==Math.floor(time/DAY))msg('Een nieuwe dag breekt aan – dag '+(Math.floor(time/DAY)+1));
    if(Math.floor(((time-dt)/DAY*24+6-19.5)/24)!==Math.floor((time/DAY*24+6-19.5)/24))msg('De nacht valt – prooi ziet je slechter, hyena’s worden brutaler');}
   CATS=[];for(const T of teams)for(const l of T.lions)CATS.push(l);
-  for(const l of CATS){let r=DETECT[l.mode]||200;if(l.mode==='stalk'&&Math.hypot(l.vx,l.vy)<5)r=50;if(inGrass(l))r*=.55;r/=stM(l.tr.stealth);if(isCub(l))r*=.7;if(l.mode==='stalk'&&has(l,'schaduw'))r*=.75;if(l.hero&&PT.zw&&has(l,'zwerver'))r*=.85;{const rr=regRel(l);if(rr>0)r*=.85;else if(rr<0)r*=1.2}l.detR=r}
+  for(const l of CATS){let r=DETECT[l.mode]||200;if(l.mode==='stalk'&&Math.hypot(l.vx,l.vy)<5)r=50;if(inGrass(l))r*=.55;r/=stM(l.tr.stealth);if(isCub(l))r*=.7;if(l.mode==='stalk'&&has(l,'schaduw'))r*=.75;if(l.hero&&PT.zw&&has(l,'zwerver'))r*=.85;{const rr=regRel(l);if(rr>0)r*=.85;else if(rr<0)r*=1.2}l.detR=r*troopStealth(l)}
   for(const l of CATS){l.lead=l.team.lions.some(o=>o!==l&&has(o,'leider')&&dist(o,l)<220);l.alfaB=!isCub(l)&&l.team.lions.some(o=>o!==l&&has(o,'alfa')&&dist(o,l)<250)}
   if(duel&&!tut&&!practice){duelUpdate(dt);if(duel&&duel.fx){for(const e of duel.fx)e.t-=dt;duel.fx=duel.fx.filter(e=>e.t>0)}if(duel){physLion(duel.H,dt);physLion(duel.foe,dt)}
     for(const p of parts){p.x+=p.vx*dt;p.y+=p.vy*dt;const f=Math.max(0,1-p.drag*dt);p.vx*=f;p.vy*=f;p.s+=p.g*dt;p.life-=dt}parts=parts.filter(p=>p.life>0);
@@ -3403,7 +3403,7 @@ function update(dt){
   for(const r of roars)r.t-=dt;roars=roars.filter(r=>r.t>0);
   if(marks.some(m=>m.until<=time||!teams.includes(m.team)))marks=marks.filter(m=>m.until>time&&teams.includes(m.team));
   spawnT+=dt;if(spawnT>(SEASON==='droog'?50:28)){spawnT=0;if(SEASON==='droog'&&Math.random()<.18&&prey.filter(p=>p.type==='oudeolifant').length<2)spawnOldElephant()}
-  seasonTick(dt);regTick(dt);if(!tut||tut.s>=9)windTick(dt);nemesisTick(dt);worldTick(dt);if(tut)tutTick(dt);
+  seasonTick(dt);regTick(dt);if(!tut||tut.s>=9)windTick(dt);nemesisTick(dt);worldTick(dt);troopTick(dt);if(tut)tutTick(dt);
   if(ARCH&&!ARCH.done&&!ARCH.active&&time>ARCH.back&&!PT.zw&&HERO&&!duel&&!CINE&&!teams.some(o=>o.kind==='uitdager'))spawnChallenger(ARCH);
   if(ARCH&&ARCH.active&&!teams.some(o=>o.kind==='uitdager')&&!duel){ARCH.active=false;ARCH.back=time+DAY*rnd(1.5,2.5)}
   if(!PT.zw&&HERO&&!duel&&time>CHAL.next&&adults()>=3&&!teams.some(o=>o.kind==='uitdager')){CHAL.next=time+DAY*rnd(2.2,3.5)*(1+FAME/300)*(1+.08*REG.filter(r=>r.own===0).length);spawnChallenger()}if(pride.length>=15)unlock('troop15');
@@ -3447,6 +3447,62 @@ function update(dt){
   cam.x=clamp(cam.x,-CAM_M,WORLD-W/Z+CAM_M);cam.y=clamp(cam.y,-CAM_M,WORLD-H/Z+CAM_M);
 }
 
+// ================= troep als sleutel: hitte, troepband, jaagsters, levensloop =================
+function heatF(){const h=hourOf(),k=clamp(1-Math.abs(h-13.5)/3,0,1);return k*(1-NF)*(SEASON==='droog'?(SEVERE?1.15:1):.5)*(1-.7*rainA)}
+const HX_T=['Leerling','Jaagster','Ervaren jaagster','Meesterjager'],HX_N=[0,3,10,25];
+const hxLvl=l=>{const x=l.hx||0;return x>=25?3:x>=10?2:x>=3?1:0};
+const bandF=()=>PT&&!PT.zw?clamp((PT.band??40)/100,0,1):0;
+const BAND_TXT={25:'De leeuwinnen vertrouwen je weer.',50:'Hechte troep: jaagsters zijn sneller en je bent sterker met hen in de buurt.',75:'Onbreekbare troep: maximale jachtbonus en Samen sterk.'};
+function bandAdd(n,why){if(!PT||PT.zw||tut||practice)return;const b0=PT.band??40;PT.band=clamp(b0+n,0,100);
+  if(why&&Math.abs(n)>=1.5&&HERO)floater(HERO.x,HERO.y-58,(n>0?'+':'')+Math.round(n)+' troepband · '+why,n>0?'#9fe08a':'#ff9a70');
+  for(const v of[25,50,75]){if(b0<v&&PT.band>=v){banner('Troepband '+v,BAND_TXT[v],'#9fe08a');if(v===75)story('Smeedde een onbreekbare band met zijn troep')}if(b0>=v&&PT.band<v&&v<=25)msg('⚠ De troep vertrouwt '+(HERO?HERO.name:'je')+' niet meer: jaag samen, deel, bescherm de welpen')}}
+// bonus voor jagende leeuwinnen (snelheid) en sluipen (minder snel opgemerkt)
+function troopSpd(l){if(l.team!==PT||PT.zw||l.hero||isCub(l))return 1;const hunt=l.ai==='hunt'||l.ai==='flank'||!!l.flank;let m=hunt?1+.07*bandF()+[0,.02,.045,.075][hxLvl(l)]:1;if((PT.band??40)<20)m*=.95;return m}
+function troopStealth(l){if(l.team!==PT||PT.zw||l.hero||isCub(l))return 1;return 1-[0,.04,.09,.15][hxLvl(l)]}
+let troopT=0,troopIds=null;
+function troopTick(dt){troopT+=dt;if(troopT<1)return;const st=troopT;troopT=0;if(HERO&&!tut&&!practice)chapTick();if(!PT||PT.zw||!HERO||tut||practice){if(HERO)HERO._samen=1;return}
+  if(PT.band==null)PT.band=40;
+  const ad=pride.filter(l=>l!==HERO&&!isCub(l)&&l.health>0),near=ad.filter(l=>Math.abs(l.x-HERO.x)<320&&Math.abs(l.y-HERO.y)<320&&dist(l,HERO)<320).length;
+  // Samen sterk: de koning is sterker met zijn troep in de buurt
+  HERO._samen=1+.16*bandF()*Math.min(1,near/3);
+  // samen rusten bij het hol
+  if(dist(HERO,den)<DEN_R*2.2&&HERO.idleT>3&&near>=2)bandAdd(.012*st);
+  // ver weg van de troep
+  if(ad.length&&!ad.some(l=>dist(l,HERO)<1300))bandAdd(-.015*st);
+  // honger in de troep
+  if(ad.length){const hu=ad.reduce((s,l)=>s+(l.hunger??100),0)/ad.length;if(hu<28)bandAdd(-.025*st);else if(hu>75)bandAdd(.004*st)}
+  // geboortes en sterfgevallen
+  const ids=new Map(pride.map(l=>[l.id,l]));if(troopIds){for(const[id,l]of troopIds)if(!ids.has(id)&&l.health<=0&&l!==HERO)bandAdd(isCub(l)?-4:-6,isCub(l)?'welp verloren':l.name+' verloren');
+    for(const[id,l]of ids)if(!troopIds.has(id)&&isCub(l)&&l.age<.2)bandAdd(1.5,'welp geboren')}troopIds=ids;
+}
+function troopEvent(ev,d){if(!PT||PT.zw||!HERO)return;
+  if(ev==='hunt'&&d.x!=null){const big=!SMALLP(d.type),helpers=pride.filter(l=>l!==HERO&&!isCub(l)&&l.health>0&&(l===d.killer||dist(l,d)<240&&(l.ai==='hunt'||l.ai==='flank'||l.flank||l.grab||['sprint','stalk','trot','grab'].includes(l.mode)||(l.flankHit||-99)>time-8)));
+    for(const l of helpers){const L0=hxLvl(l);l.hx=(l.hx||0)+(big?2:1)*(d.stars>=3?1.5:1);const L1=hxLvl(l);if(L1>L0){floater(l.x,l.y-30,l.name+': '+HX_T[L1]+'!','#ffd27a');msg('★ '+l.name+' is nu '+HX_T[L1].toLowerCase()+' ('+['','+2%','+4,5%','+7,5%'][L1]+' snelheid, beter sluipen tijdens de jacht)');if(L1===3)story(l.name+' werd meesterjager van de troep')}}
+    const heroIn=d.killer===HERO||dist(HERO,d)<260;CHAP_ST.groupHunts+=helpers.length>=2?1:0;
+    if(heroIn&&helpers.length>=2)bandAdd(big?3:2,'samen gejaagd');else if(heroIn&&helpers.length)bandAdd(1.2,'samen gejaagd');else if(helpers.length>=2)bandAdd(.6)}
+  if(ev==='hyena')bandAdd(1,'beschermer');
+  if(ev==='duel')bandAdd(5,'koning verdedigd');
+  if(ev==='takeover'&&PT.band==null)PT.band=35}
+function leidster(){let b=null,bx=2.99;for(const l of pride)if(!l.male&&!isCub(l)&&(l.hx||0)>bx){bx=l.hx;b=l}return b}
+function drawTroopMarks(vis){if(!PT||PT.zw)return;const ld=leidster();ctx.textAlign='center';
+  for(const l of pride){if(isCub(l)||l.male||!vis(l,30))continue;const k=hxLvl(l);if(!k)continue;ctx.font='bold 8px Georgia';ctx.fillStyle=l===ld?'rgba(255,215,110,.95)':'rgba(255,230,170,.75)';ctx.fillText((l===ld?'✦ ':'')+'★'.repeat(k),l.x,l.y+20)}}
+function drawBandHUD(x,y){if(!PT||PT.zw)return;const b=PT.band??40,w=90;ctx.textAlign='left';ctx.font='10px Georgia';ctx.fillStyle='#d8c59a';ctx.fillText('Troepband',x,y);
+  ctx.fillStyle='rgba(0,0,0,.45)';ctx.fillRect(x+56,y-8,w,7);ctx.fillStyle=b>=75?'#9fe08a':b>=50?'#c9d46a':b>=25?'#e0b050':'#e06a4a';ctx.fillRect(x+56,y-8,w*b/100,7);
+  const sm=HERO&&HERO._samen>1.005?'Samen sterk +'+Math.round((HERO._samen-1)*100)+'%':'';const ld=leidster();
+  ctx.fillStyle='#bfe08a';ctx.fillText(Math.round(b)+(sm?' · '+sm:'')+(ld?' · leidster '+ld.name:''),x+152,y);
+  const hf=heatF();if(hf>.35){ctx.fillStyle='#ffb070';ctx.fillText('☀ Middaghitte: sprinten kost '+Math.round(hf*90)+'% meer – rust in de schaduw, jaag in de schemer',x,y+14)}}
+// ---- levensloop: hoofdstukken met doelen ----
+let CHAP=0,CHAP_ST={groupHunts:0};
+const CHAPS=[
+  {n:'De zwerver',d:'Overleef en word sterk genoeg om een koning uit te dagen.',g:[['Level 3',()=>(HERO&&HERO.level||1)>=3],['Versla een koning en neem zijn troep over',()=>!PT.zw]],rew:'+25 faam'},
+  {n:'De jonge koning',d:'Win het vertrouwen van je troep.',g:[['Troepband 50',()=>(PT.band??0)>=50],['3 groepsjachten (2+ jaagsters)',()=>CHAP_ST.groupHunts>=3],['2 welpen geboren',()=>births>=2]],rew:'+30 faam, +10 troepband'},
+  {n:'De heerser',d:'Een troep van ervaren jaagsters en een eigen rijk.',g:[['Een ervaren jaagster (★★)',()=>pride.some(l=>hxLvl(l)>=2)],['30 prooien gevangen',()=>kills>=30],['Troep van 8 leeuwen',()=>pride.length>=8]],rew:'+40 faam'},
+  {n:'De legende',d:'Je naam wordt verteld op de hele savanne.',g:[['Een meesterjager (★★★)',()=>pride.some(l=>hxLvl(l)>=3)],['Troepband 80',()=>(PT.band??0)>=80],['2 troepen veroverd',()=>takeovers+defeated>=2]],rew:'+60 faam, titel Legende'},
+  {n:'De dynastie',d:'Leef voort in je zonen. Vrij spel: alles wat je bereikt telt mee voor je dynastie.',g:[],rew:''}];
+function chapTick(){const C=CHAPS[CHAP];if(!C||!C.g.length)return;if(C.g.every(([,f])=>{try{return f()}catch(e){return false}})){
+  const fm=[25,30,40,60][CHAP]||0;addFame(fm,'');if(CHAP===1)bandAdd(10);story('Voltooide hoofdstuk: '+C.n);CHAP++;const N=CHAPS[CHAP];
+  moment('Hoofdstuk '+(CHAP+1)+': '+N.n,N.d,HERO);msg('📖 Hoofdstuk "'+C.n+'" voltooid ('+C.rew+'). Nieuw: '+N.n)}}
+function chapLine(){const C=CHAPS[CHAP];if(!C)return'';if(!C.g.length)return'📖 '+(CHAP+1)+'/5 '+C.n;return'📖 '+(CHAP+1)+'/5 '+C.n+': '+C.g.map(([t,f])=>{let ok=false;try{ok=f()}catch(e){}return(ok?'✓ ':'○ ')+t}).join('  ')}
 // ================= tekenen: dieren =================
 const CUB_SPOTS=[[-8,-4],[-3,5],[3,-5],[8,3],[-11,2],[0,0]];
 function drawLion(l,isActive){
@@ -3807,6 +3863,7 @@ function drawHUD(){
   ctx.textAlign='left';ctx.font='9px Georgia';ctx.fillStyle='#8f7b55';ctx.fillText('voeding/dorst · energie · gezondheid · J = stamboom',22,ph+(more?16:6));
   ctx.font='bold 11px Georgia';ctx.fillStyle=won?'#bfe08a':'#f0c76a';ctx.fillText(won?'Doel gehaald – Koning van de Serengeti!':PT.zw?'Doel: verover een troep – versla een koning in een duel':WIN.hold?'♛ '+TITLES[Math.min(3,realm())]+' – nog '+Math.ceil((WIN.hold-time)/DAY*24)+' uur standhouden!':TITLES[Math.min(3,realm())]+' · rijk '+realm()+'/3 troepen tegelijk (of 30 leeuwen: '+pride.length+')',22,ph+31);
   if(tperks.length){ctx.font='10px Georgia';ctx.fillStyle='#bfe08a';ctx.fillText('Troepperks: '+tperks.map(k=>TPERKS[k].n).join(' · '),22,ph+45)}
+  {const yb=ph+(tperks.length?60:45);ctx.textAlign='left';ctx.font='10px Georgia';ctx.fillStyle='#e8d6a8';ctx.fillText(chapLine(),22,yb);drawBandHUD(22,yb+15)}
   if(!hudMin){ // info-kaart actieve leeuw
   const ix=12,iw=230,ih=178,iy=H-ih-12;
   ctx.fillStyle='rgba(28,19,8,.8)';rrect(ix,iy,iw,ih,10);ctx.fill();
@@ -4050,6 +4107,7 @@ function draw(){
   if(A)for(const q of prey)if(q.weak&&dist(q,A)<330&&vis(q,30)){ctx.font='italic 10px Georgia';ctx.textAlign='center';ctx.fillStyle='rgba(255,220,170,.85)';ctx.fillText('zwak',q.x,q.y+PREY[q.type].r+14)}
   for(const l of pride)if(l.flank&&vis(l,30)){ctx.strokeStyle=l.flank.ready?'rgba(140,230,120,.8)':'rgba(240,200,110,.6)';ctx.lineWidth=1.5;ctx.setLineDash([3,3]);ctx.beginPath();ctx.arc(l.x,l.y,18,0,TAU);ctx.stroke();ctx.setLineDash([])}
   if(A)drawLion(A,true);
+  drawTroopMarks(vis);
   drawHumans(vis);
   drawAlarmWorld();
   if(A&&!auto&&!duel&&!BRAWL&&A.lock&&!A.lock.dead&&!A.grab){const p=A.lock,d=dist(A,p),r=(PREY[p.type||p.k]||{r:7}).r*1.6+8,inR=d<=POUNCE_R*(has(A,'sprong')?1.2:1),rdy=inR&&(A.pounceCD||0)<=time&&A.stamina>=6,col=rdy?'120,230,110':inR?'240,200,110':'240,200,110';
@@ -4110,7 +4168,7 @@ function serLion(l){const o={};for(const k in l){const v=l[k];if(['grab','target
 function saveGame(manual){
   if(!pride||!pride.length||state==='intro'||practice||tut)return;
   try{
-    const data={v:1,VIL:VIL?{...VIL,cul:null,hunt:null}:null,HDENS,MEM,TRE,REP,NREL,NWAR,KNOW,LOG:LOG.slice(-120),homeDen:PT.homeDen||null,SEVERE,POL:PT.pol||null,PREDS:PREDS.map(e=>({...e,tgt:null,carc:null,tree:e.tree?{x:e.tree.x,y:e.tree.y}:null})),PUDDLES,LINE,MISSIONS,BASTQ,REG:REG.map(r=>({x:r.x,y:r.y,ph:r.ph,name:r.name,type:r.type,cap:r.cap,game:r.game,c:r.c,own:r.own,village:!!r.village})),KARMA,ARCH,LEGENDS,crocResp,WIN,FAME,STAT,REL,NEWS,CHAL,WORLDT,DEFT,ZWT,JOBS,jobsOff,lastReport,boneN:PT.boneN||0,time,kills,births,defeated,takeovers,tperks,won,active,simSpeed,herdId,spawnT,hyT,nomadT,noMaleT,teamId,lionId,packId,goals,goalsDay,goalsDone,fallen,huntStats,nemLevel,nemNext,SEASON,migr,
+    const data={v:1,VIL:VIL?{...VIL,cul:null,hunt:null}:null,HDENS,MEM,TRE,REP,NREL,NWAR,KNOW,LOG:LOG.slice(-120),homeDen:PT.homeDen||null,SEVERE,POL:PT.pol||null,BAND:PT.band??null,CHAP,CHAP_ST,PREDS:PREDS.map(e=>({...e,tgt:null,carc:null,tree:e.tree?{x:e.tree.x,y:e.tree.y}:null})),PUDDLES,LINE,MISSIONS,BASTQ,REG:REG.map(r=>({x:r.x,y:r.y,ph:r.ph,name:r.name,type:r.type,cap:r.cap,game:r.game,c:r.c,own:r.own,village:!!r.village})),KARMA,ARCH,LEGENDS,crocResp,WIN,FAME,STAT,REL,NEWS,CHAL,WORLDT,DEFT,ZWT,JOBS,jobsOff,lastReport,boneN:PT.boneN||0,time,kills,births,defeated,takeovers,tperks,won,active,simSpeed,herdId,spawnT,hyT,nomadT,noMaleT,teamId,lionId,packId,goals,goalsDay,goalsDone,fallen,huntStats,nemLevel,nemNext,SEASON,migr,
       usedNames:[...usedNames],
       world:{den,rivalDens,waters,grass,trees,river:RIVER},
       teams:teams.map(T=>({id:T.id,name:T.name,col:T.col,slot:T.slot,zw:!!T.zw,nomad:!!T.nomad,kind:T.kind||null,vassal:!!T.vassal,pers:T.pers||null,palIdx:T.palIdx??null,isSons:!!T.isSons,nB:T.nomad?{phase:T.B.phase,t:T.B.t,tgt:T.B.tgt}:null,den:T.den,max:T.max,toT:T.toT||0,leaderId:T.leader?T.leader.id:null,
@@ -4127,7 +4185,7 @@ function loadGame(){
   if(!d){msg('Geen opgeslagen spel gevonden');return false}
   den=d.world.den;rivalDens=d.world.rivalDens;waters=d.world.waters;grass=d.world.grass;trees=d.world.trees;RIVER=d.world.river||null;if(RIVER)buildRiver();if(d.REG&&d.REG.length){REG=d.REG;buildRegions(false)}else buildRegions(true);curReg=-1;buildTerrain();borderB=null;
   ({time,kills,births,defeated,takeovers,tperks,won,simSpeed,herdId,spawnT,hyT,nomadT,noMaleT,teamId,lionId,packId}=d);
-  PT.pol=d.POL||JSON.parse(JSON.stringify(POL_DEF));if(!PT.pol.stance)PT.pol.stance={};LOG=d.LOG||[];HDENS=d.HDENS||[];if(!HDENS.length)initHDens();HUM=[];SPEARS=[];VIL=d.VIL||null;if(!VIL)initVillage();MEM=d.MEM||{};TRE=d.TRE||{};REP=d.REP||{trust:50,fear:10};NREL=d.NREL||{};NWAR=d.NWAR||{};KNOW=d.KNOW||{};METT={};PT.homeDen=d.homeDen||null;SEVERE=!!d.SEVERE;PUDDLES=d.PUDDLES||[];PREDS=(d.PREDS||[]).map(e=>({...e,tree:e.tree?nearestTree(e.tree,30):null}));KARMA=d.KARMA||0;LINE=d.LINE||[];MISSIONS=d.MISSIONS||[];BASTQ=d.BASTQ||[];ARCH=d.ARCH||null;LEGENDS=d.LEGENDS||[];MOMENT=null;CINE=null;crocResp=d.crocResp||[];WIN=d.WIN||{hold:0,title:realm()};CHOICE=null;FAME=d.FAME||0;STAT=d.STAT||STAT;REL=d.REL||{};NEWS=d.NEWS||[];CHAL=d.CHAL||{next:time+DAY*3};WORLDT=d.WORLDT||DAY;DEFT=d.DEFT||DAY;ZWT=d.ZWT||DAY;
+  PT.pol=d.POL||JSON.parse(JSON.stringify(POL_DEF));PT.band=d.BAND??null;CHAP=d.CHAP||0;CHAP_ST=d.CHAP_ST||{groupHunts:0};troopIds=null;if(!PT.pol.stance)PT.pol.stance={};LOG=d.LOG||[];HDENS=d.HDENS||[];if(!HDENS.length)initHDens();HUM=[];SPEARS=[];VIL=d.VIL||null;if(!VIL)initVillage();MEM=d.MEM||{};TRE=d.TRE||{};REP=d.REP||{trust:50,fear:10};NREL=d.NREL||{};NWAR=d.NWAR||{};KNOW=d.KNOW||{};METT={};PT.homeDen=d.homeDen||null;SEVERE=!!d.SEVERE;PUDDLES=d.PUDDLES||[];PREDS=(d.PREDS||[]).map(e=>({...e,tree:e.tree?nearestTree(e.tree,30):null}));KARMA=d.KARMA||0;LINE=d.LINE||[];MISSIONS=d.MISSIONS||[];BASTQ=d.BASTQ||[];ARCH=d.ARCH||null;LEGENDS=d.LEGENDS||[];MOMENT=null;CINE=null;crocResp=d.crocResp||[];WIN=d.WIN||{hold:0,title:realm()};CHOICE=null;FAME=d.FAME||0;STAT=d.STAT||STAT;REL=d.REL||{};NEWS=d.NEWS||[];CHAL=d.CHAL||{next:time+DAY*3};WORLDT=d.WORLDT||DAY;DEFT=d.DEFT||DAY;ZWT=d.ZWT||DAY;
   if(d.JOBS)JOBS=d.JOBS;jobsOff=!!d.jobsOff;lastReport=d.lastReport||null;HP=null;holOpen=false;jobT=0;PT.boneN=d.boneN||0;
   goals=d.goals||[];goalsDay=d.goalsDay??-1;goalsDone=d.goalsDone||0;fallen=d.fallen||[];huntStats=d.huntStats||{hunts:0,best:0,unseen:0};nemLevel=d.nemLevel||0;nemNext=d.nemNext??DAY*2.5;SEASON=d.SEASON||seasonOf(d.time);GREEN=SEASON==="regen"?1:.12;migr=d.migr&&typeof d.migr==='object'?d.migr:false;banners=[];
   usedNames=new Set(d.usedNames);

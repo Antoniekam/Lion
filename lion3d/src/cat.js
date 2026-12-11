@@ -104,16 +104,23 @@ function addMane(t, bones, bi, H) {
   const r = rng(515), m0 = [0.74, 0.55, 0.3], m1 = [0.47, 0.3, 0.15], m2 = [0.15, 0.09, 0.055];
   const groups = { 'Lion_Neck_Top': [], 'Lion_Neck_02': [], 'Lion_Neck_01': [], 'Lion_Spine_Top': [] };
   const up = new THREE.Vector3(0, 1, 0), tmp = new THREE.Vector3(), dir = new THREE.Vector3();
+  const mixc = (a, b, k) => [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)];
   const tuft = (p, d, len, rad, col, key) => {
     const g = new THREE.ConeGeometry(rad, len, 5, 1, true); g.translate(0, len * 0.42, 0); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, d.clone().normalize())); g.translate(p.x, p.y, p.z);
     const k = g.attributes.position.count, cl = new Float32Array(k * 3), sh = 0.85 + r() * 0.3; for (let i = 0; i < k; i++) { const tip = g.attributes.position.getY(i); cl[i * 3] = lin(col[0] * sh); cl[i * 3 + 1] = lin(col[1] * sh); cl[i * 3 + 2] = lin(col[2] * sh); }
-    g.setAttribute('color', new THREE.BufferAttribute(cl, 3)); g.deleteAttribute('uv'); g.deleteAttribute('normal'); groups[key].push(g);
+    g.setAttribute('color', new THREE.BufferAttribute(cl, 3)); g.deleteAttribute('uv'); g.deleteAttribute('normal'); groups[key].push(g.toNonIndexed());
   };
   // as van de manen: van achter de oren naar de schoft, en onderlangs naar de borst
   const A = nT.clone().lerp(head, 0.35), B = sT.clone().lerp(s4, 0.25), axis = B.clone().sub(A), L = axis.length(); axis.normalize();
   const side = new THREE.Vector3(0, 0, 1), upP = new THREE.Vector3().crossVectors(side, axis).normalize();
-  const mixc = (a, b, k) => [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)];
-  const N = 560;
+  // ondervacht: donkere bollen onder de plukken, zodat er geen kale huid doorheen schijnt
+  for (const [u, key] of [[0.2, 'Lion_Neck_Top'], [0.42, 'Lion_Neck_02'], [0.64, 'Lion_Neck_01'], [0.84, 'Lion_Spine_Top']]) {
+    const rad = H * lerp(0.14, 0.27, smooth(u * 1.6)) * 0.93, g = new THREE.SphereGeometry(1, 12, 9); g.scale(L * 0.2, rad * 1.0, rad * 0.86);
+    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), axis)); const ctr = A.clone().addScaledVector(axis, u * L).addScaledVector(up, -H * 0.035 * u); g.translate(ctr.x, ctr.y, ctr.z);
+    const col = u < 0.3 ? mixc(m0, m1, 0.6) : mixc(m1, m2, smooth((u - 0.3) / 0.5)), k = g.attributes.position.count, cl = new Float32Array(k * 3); for (let i = 0; i < k; i++) { cl[i * 3] = lin(col[0] * 0.9); cl[i * 3 + 1] = lin(col[1] * 0.9); cl[i * 3 + 2] = lin(col[2] * 0.9); }
+    g.setAttribute('color', new THREE.BufferAttribute(cl, 3)); g.deleteAttribute('uv'); g.deleteAttribute('normal'); const gi = g.toNonIndexed(); groups[key].push(gi);
+  }
+  const N = 760;
   for (let i = 0; i < N; i++) {
     const u = Math.pow(r(), 0.8), th = r() * Math.PI * 2, c = Math.cos(th), s = Math.sin(th);   // c = 1 boven, -1 onder
     const under = smooth((-c + 0.1) / 0.9), ring = u < 0.1 && c < 0.15;

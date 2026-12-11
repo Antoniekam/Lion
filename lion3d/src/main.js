@@ -14,6 +14,8 @@ import { G, initGame, update, goal } from './game.js';
 import { animate } from './animals.js';
 import { P, initPride, onKill, setChapter } from './pride.js';
 import { RL, RN, saveRealm, loadRealm } from './realm.js';
+import { D, saveDynasty, loadDynasty } from './dynasty.js';
+import { play } from './audio.js';
 import { initHud, updateHud, banner, setWind } from './hud.js';
 import { initAudio, ambience, sfx, setMute } from './audio.js';
 import { clamp, lerp, smooth } from './util.js';
@@ -209,6 +211,12 @@ function handleEvents() {
     else if (e.type === 'won') { banner('Overwinning', e.text, 4); sfx.goal(); save(); }
     else if (e.type === 'claim') { banner('Nieuw gebied', e.text, 3.5); sfx.goal(); save(); }
     else if (e.type === 'conquer') { banner('De Rode Manen zijn verslagen', e.text, 6); sfx.chapter(); setTimeout(() => sfx.roar(), 900); save(); }
+    else if (e.type === 'litter') { banner('Welpen', e.text, 5); sfx.chapter(); save(); }
+    else if (e.type === 'hyenas') { banner('Gevaar bij het hol', e.text, 5); if (!play('hyena', 0.7)) sfx.spotted(); }
+    else if (e.type === 'hyhit') { banner('', e.text, 1.5); sfx.hit(); }
+    else if (e.type === 'cubdead') { banner('Verlies', e.text, 4.5); sfx.miss(); save(); }
+    else if (e.type === 'heir') { banner('Erfgenaam', e.text, 5); sfx.chapter(); save(); }
+    else if (e.type === 'succeed') { banner('Generatie ' + e.gen, e.text, 6); sfx.chapter(); setTimeout(() => sfx.roar(), 900); cam.x = G.player.x; cam.z = G.player.z; save(); }
     else if (e.type === 'lost') { banner('', e.text, 4); }
     else if (e.type === 'hurt') { sfx.hit(); }
     else if (e.type === 'hit') { sfx.hit(); if (!e.quiet) banner('', e.text, 1.2); }
@@ -229,13 +237,13 @@ function handleEvents() {
 const SAVE = 'lion3d-save-v1';
 function save() {
   if (!G.started || G.dead || P.duel) return; const p = G.player;
-  try { localStorage.setItem(SAVE, JSON.stringify({ v: 1, time: G.time, day: G.day, chapter: G.chapter, done: G.goals.filter(g => g.done).map(g => g.id), chapterDone: G.chapterDone, kills: G.kills, wind: G.wind.ang, p: { x: p.x, z: p.z, h: p.h, hunger: p.hunger, thirst: p.thirst, health: p.health, stamina: p.stamina }, pride: { owned: P.owned, band: P.band, food: P.food, follow: P.follow, kingGone: P.kingGone }, realm: saveRealm() })); } catch (e) { }
+  try { localStorage.setItem(SAVE, JSON.stringify({ v: 1, time: G.time, day: G.day, chapter: G.chapter, done: G.goals.filter(g => g.done).map(g => g.id), chapterDone: G.chapterDone, kills: G.kills, wind: G.wind.ang, p: { x: p.x, z: p.z, h: p.h, hunger: p.hunger, thirst: p.thirst, health: p.health, stamina: p.stamina }, pride: { owned: P.owned, band: P.band, food: P.food, follow: P.follow, kingGone: P.kingGone }, realm: saveRealm(), dyn: saveDynasty() })); } catch (e) { }
 }
 function load() {
   let s; try { s = JSON.parse(localStorage.getItem(SAVE)); } catch (e) { } if (!s || s.v !== 1) return false;
   const p = G.player; G.time = s.time; G.day = s.day; G.kills = s.kills; G.wind.ang = s.wind || 0; Object.assign(p, s.p);
   setChapter(s.chapter, true); for (const g of G.goals) if (s.done.includes(g.id)) g.done = true; G.chapterDone = s.chapterDone;
-  Object.assign(P, s.pride); P.day = G.day; loadRealm(s.realm);
+  Object.assign(P, s.pride); P.day = G.day; loadRealm(s.realm); loadDynasty(s.dyn);
   if (P.owned || P.kingGone) { P.kingGone = true; P.king.A.root.visible = false; for (const l of P.lions) { l.x = p.x + Math.cos(l.i) * 6; l.z = p.z + Math.sin(l.i) * 6; } }
   cam.x = p.x; cam.z = p.z; return true;
 }
@@ -296,7 +304,7 @@ function loop(now) {
   if (fpsAcc > 2) { const fps = fpsN / fpsAcc; fpsNow = fps; window.LION.fps = fps; fpsAcc = 0; fpsN = 0; if (fps < 28) lowT++; else lowT = 0; if (lowT >= 2) { lowT = 0; const gi = grass.mesh.geometry; if (gi.instanceCount > 20000) gi.instanceCount = Math.max(20000, gi.instanceCount * 0.75 | 0); else if (renderer.getPixelRatio() > 1) { renderer.setPixelRatio(1); resize(); } } }
   requestAnimationFrame(loop);
 }
-window.LION = { G, W, P, RL, animate, cam, frame, update, save, load, setChapter, start, inp, keys, sky, renderer, scene, camera, THREE, setPaused: (v) => { paused = v; } };
+window.LION = { G, W, P, RL, D, animate, cam, frame, update, save, load, setChapter, start, inp, keys, sky, renderer, scene, camera, THREE, setPaused: (v) => { paused = v; } };
 frame(0.016);
 $('load').style.opacity = 0; setTimeout(() => $('load').remove(), 700);
 if (!qs.get('manual')) requestAnimationFrame((t) => { last = t; loop(t); });

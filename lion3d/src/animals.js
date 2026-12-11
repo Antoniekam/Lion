@@ -107,6 +107,11 @@ export const SPECIES = {
     neckLen: 0.33, neckAng: 0.4, neckR0: 0.165, neckR1: 0.14, legF: [0.095, 0.064, 0.052], legH: [0.135, 0.072, 0.05], paw: 0.08,
     tail: 0.85, tuft: 0.055, base: [0.79, 0.65, 0.45], belly: CREAM, dark: DARK, head: 'kat', walk: 1.5, run: 14.5, stride: [1.15, 3.4],
   },
+  hyena: {
+    name: 'Hyena', L: 0.82, sh: 0.82, hp: 0.66, chestW: 0.19, chestH: 0.25, bellyW: 0.17, bellyH: 0.19, hipW: 0.15, hipH: 0.17,
+    neckLen: 0.36, neckAng: 0.5, neckR0: 0.15, neckR1: 0.12, legF: [0.085, 0.05, 0.04], legH: [0.095, 0.05, 0.038], paw: 0.06,
+    tail: 0.32, tuft: 0.05, base: [0.55, 0.47, 0.36], belly: [0.62, 0.55, 0.44], dark: [0.13, 0.1, 0.08], head: 'kat', crest: [0.2, 0.16, 0.12], walk: 1.4, run: 11, stride: [1.0, 2.8],
+  },
   zebra: {
     name: 'Zebra', L: 1.2, sh: 1.3, hp: 1.32, chestW: 0.26, chestH: 0.34, bellyW: 0.30, bellyH: 0.33, hipW: 0.28, hipH: 0.31,
     neckLen: 0.62, neckAng: 0.85, neckR0: 0.2, neckR1: 0.13, legF: [0.1, 0.055, 0.04], legH: [0.15, 0.062, 0.042], paw: 0.055, hoof: true,
@@ -126,7 +131,7 @@ export const SPECIES = {
 
 export function makeAnimal(kind, seed = 1) {
   const S = SPECIES[kind], r = rng(seed * 7919 + 13);
-  if (CAT.ready && S.head === 'kat') { if (!CAT.tpl.leeuw) { CAT.build('leeuw', SPECIES.leeuw, [0.69, 0.53, 0.33], CREAM, DARK, [1.0, 1.04, 1.12], true); CAT.build('leeuwin', SPECIES.leeuwin, [0.78, 0.63, 0.43], CREAM, DARK, [1, 1, 1], false); } return makeCat(kind, S, seed); }
+  if (CAT.ready && (kind === 'leeuw' || kind === 'leeuwin')) { if (!CAT.tpl.leeuw) { CAT.build('leeuw', SPECIES.leeuw, [0.69, 0.53, 0.33], CREAM, DARK, [1.0, 1.04, 1.12], true); CAT.build('leeuwin', SPECIES.leeuwin, [0.78, 0.63, 0.43], CREAM, DARK, [1, 1, 1], false); } return makeCat(kind, S, seed); }
   const tone = 0.93 + r() * 0.14;
   const base = mulc(S.base, tone), belly = S.belly, dark = S.dark;
   if (S.stripes && !_stripe) _stripe = stripeTexture();

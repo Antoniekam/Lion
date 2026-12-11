@@ -138,7 +138,8 @@ function updatePlayer(dt, inp) {
   if (p.hunger <= 0 || p.thirst <= 0) { p.health -= dt * (p.hunger <= 0 && p.thirst <= 0 ? 1.6 : 0.8); }
   else if (p.hunger > 35 && p.thirst > 35) p.health = Math.min(100, p.health + dt * (rest ? 1.6 : 0.35));
   if (G.dead) p.health = 0;
-  if (p.health <= 0 && !G.dead) { G.dead = true; p.health = 0; emit('dead', p.thirst <= 0 ? 'Je leeuw is bezweken aan de dorst' : 'Je leeuw is verhongerd'); }
+  if (p.health <= 0 && !G.dead && G.hooks.succeed && G.hooks.succeed()) { }
+  else if (p.health <= 0 && !G.dead) { G.dead = true; p.health = 0; emit('dead', p.thirst <= 0 ? 'Je leeuw is bezweken aan de dorst' : 'Je leeuw is verhongerd'); }
   // houding
   const mode = G.dead ? 'dead' : p.act === 'rest' ? 'rest' : p.act === 'eat' ? 'eat' : p.act === 'drink' ? 'drink' : p.stalk ? 'stalk' : 'move';
   p.mode = mode;

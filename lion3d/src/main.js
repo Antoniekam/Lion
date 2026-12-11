@@ -11,11 +11,13 @@ import { makeGrass } from './grass.js';
 import { makeFlora } from './flora.js';
 import { makeSky } from './sky.js';
 import { G, initGame, update, goal } from './game.js';
+import { animate } from './animals.js';
 import { P, initPride, onKill, setChapter } from './pride.js';
 import { RL, RN, saveRealm, loadRealm } from './realm.js';
 import { initHud, updateHud, banner, setWind } from './hud.js';
 import { initAudio, ambience, sfx, setMute } from './audio.js';
 import { clamp, lerp, smooth } from './util.js';
+import { loadCat } from './cat.js';
 
 const $ = (id) => document.getElementById(id);
 const qs = new URLSearchParams(location.search);
@@ -44,6 +46,7 @@ const water = makeWater(heightT, tex.macro); scene.add(water);
 const grass = makeGrass(Q.grass, Q.blades, heightT, terrain.tintT); scene.add(grass.mesh);
 const flora = makeFlora(tex.rock); scene.add(flora.group);
 const sky = makeSky(scene, Q.shadow);
+try { await loadCat('models/lion.glb', QUAL === 'low'); } catch (e) { console.warn('leeuwmodel niet geladen, de ingebouwde leeuw wordt gebruikt', e); }
 initGame(scene); initPride(scene); initHud();
 
 // stof en zwevende pluisjes
@@ -293,7 +296,7 @@ function loop(now) {
   if (fpsAcc > 2) { const fps = fpsN / fpsAcc; fpsNow = fps; window.LION.fps = fps; fpsAcc = 0; fpsN = 0; if (fps < 28) lowT++; else lowT = 0; if (lowT >= 2) { lowT = 0; const gi = grass.mesh.geometry; if (gi.instanceCount > 20000) gi.instanceCount = Math.max(20000, gi.instanceCount * 0.75 | 0); else if (renderer.getPixelRatio() > 1) { renderer.setPixelRatio(1); resize(); } } }
   requestAnimationFrame(loop);
 }
-window.LION = { G, W, P, RL, cam, frame, update, save, load, setChapter, start, inp, keys, sky, renderer, scene, camera, THREE, setPaused: (v) => { paused = v; } };
+window.LION = { G, W, P, RL, animate, cam, frame, update, save, load, setChapter, start, inp, keys, sky, renderer, scene, camera, THREE, setPaused: (v) => { paused = v; } };
 frame(0.016);
 $('load').style.opacity = 0; setTimeout(() => $('load').remove(), 700);
 if (!qs.get('manual')) requestAnimationFrame((t) => { last = t; loop(t); });

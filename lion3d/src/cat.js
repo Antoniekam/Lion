@@ -1,0 +1,206 @@
+// ===== leeuw en leeuwin uit een echt 3D-model met skelet (models/lion.glb) =====
+// Model: "Lion Animated" van Zee (sketchfab.com/zamanozitech), CC BY 4.0. Kleur, manen en het mengen van houdingen doen we zelf.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { rng, makeNoise, clamp, lerp, smooth } from './util.js';
+
+export const CAT = { ready: false, tpl: {}, NB: 0, F: 0, Q: null, Pp: null };
+const FPS = 24, lin = (v) => Math.pow(v, 2.2);
+// stukken van de opname (in beelden van 1/24 s)
+const EYE = [0.132, 0.808];   // plek van het oog: afstand achter de neuspunt en hoogte, als deel van de modelhoogte
+const REST = [-0.3, 1.6, 0.2, 0.8, -1.7, 0, 1.2, 40];   // draaiingen van voor- en achterpoten en de zakking van de romp bij liggen
+const SEG = { stand: 0, walk: [2, 32], run: [33, 44], leap: [46, 59], crouch: 62, eat: [80, 118] };
+const nz = makeNoise(99);
+const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion(), _v = new THREE.Vector3(), _e = new THREE.Euler();
+const AX = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
+
+function matFur() {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0 });
+  m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', 'float rimF = pow(1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), 2.2);\noutgoingLight += outgoingLight * rimF * 0.3;\n#include <opaque_fragment>'); };
+  return m;
+}
+
+export async function loadCat(url, lowPoly) {
+  const buf = await (await fetch(url)).arrayBuffer();
+  const g = await new GLTFLoader().parseAsync(buf, '');
+  const clip = g.animations[0], scene = g.scene;
+  const meshes = []; scene.traverse(o => { if (o.isSkinnedMesh) meshes.push(o); });
+  const mesh = meshes.find(m => /_LP_/.test(m.name) === !!lowPoly && !/_SLP_/.test(m.name)) || meshes[0];
+  for (const m of meshes) if (m !== mesh) m.parent.remove(m);
+  mesh.name = 'catmesh'; mesh.castShadow = true; mesh.receiveShadow = false; mesh.frustumCulled = false;
+  const bones = mesh.skeleton.bones, NB = bones.length, F = Math.round(clip.duration * FPS) + 1;
+  // houdingen per beeld
+  const Q = new Float32Array(F * NB * 4), Pp = new Float32Array(F * NB * 3);
+  const idx = new Map(bones.map((b, i) => [b.name, i]));
+  for (let f = 0; f < F; f++) for (let i = 0; i < NB; i++) { const b = bones[i]; Q.set([b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w], (f * NB + i) * 4); Pp.set([b.position.x, b.position.y, b.position.z], (f * NB + i) * 3); }
+  for (const tr of clip.tracks) {
+    const dot = tr.name.lastIndexOf('.'), i = idx.get(tr.name.slice(0, dot)), prop = tr.name.slice(dot + 1); if (i === undefined) continue;
+    const it = tr.createInterpolant();
+    for (let f = 0; f < F; f++) { const v = it.evaluate(Math.min(clip.duration, f / FPS)); if (prop === 'quaternion') Q.set([v[0], v[1], v[2], v[3]], (f * NB + i) * 4); else if (prop === 'position') Pp.set([v[0], v[1], v[2]], (f * NB + i) * 3); }
+  }
+  { const j = bones.findIndex(b => b.name.startsWith('Lion_Head_Jaw')); for (const f of [0, 1]) for (let c = 0; c < 4; c++) Q[(f * NB + j) * 4 + c] = Q[(10 * NB + j) * 4 + c]; }
+  Object.assign(CAT, { NB, F, Q, Pp, names: bones.map(b => b.name) });
+  const bi = (n) => bones.findIndex(b => b.name.startsWith(n));
+  CAT.legs = ['l', 'r'].map(sd => ({ f: ['FrontLeg_Hip', 'FrontLeg_Knee', 'FrontLeg_Ankle'].map(n => bi('Lion_' + sd + '_' + n)), h: ['HindLeg_Hip', 'HindLeg_Knee1', 'HindLeg_Knee2', 'HindLeg_Ankle'].map(n => bi('Lion_' + sd + '_' + n)), cl: bi('Lion_' + sd + '_Clavicle') }));
+  CAT.root = bi('Lion_ROOTSHJnt'); CAT.neck = [bi('Lion_Neck_01'), bi('Lion_Neck_02'), bi('Lion_Neck_Top')]; CAT.spine = [bi('Lion_Spine_03'), bi('Lion_Spine_04'), bi('Lion_Spine_Top')];
+  // staande houding zetten en opmeten
+  const setFrame = (f) => { for (let i = 0; i < NB; i++) { bones[i].quaternion.fromArray(Q, (f * NB + i) * 4); bones[i].position.fromArray(Pp, (f * NB + i) * 3); } };
+  setFrame(SEG.stand);
+  const inner = new THREE.Group(); inner.name = 'inner'; inner.add(scene); inner.updateMatrixWorld(true);
+  const wp = (i) => new THREE.Vector3().setFromMatrixPosition(bones[i].matrixWorld);
+  const head = wp(bi('Lion_Head_Top')), rootP = wp(CAT.root);
+  inner.rotation.y = Math.atan2(head.z - rootP.z, head.x - rootP.x); inner.updateMatrixWorld(true);
+  // punten in modelruimte (x = vooruit, y = omhoog)
+  const pos = mesh.geometry.attributes.position, n = pos.count, wpos = new Float32Array(n * 3), bb = new THREE.Box3();
+  for (let i = 0; i < n; i++) { mesh.getVertexPosition(i, _v); _v.applyMatrix4(mesh.matrixWorld); wpos.set([_v.x, _v.y, _v.z], i * 3); bb.expandByPoint(_v); }
+  const H = bb.max.y - bb.min.y;
+  const tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.BufferAttribute(wpos, 3)); tg.setIndex(mesh.geometry.index); tg.computeVertexNormals(); const wn = tg.attributes.normal;
+  const jaw = wp(bi('Lion_Head_Jaw')), headTop = wp(bi('Lion_Head_Top')), neckTop = wp(CAT.neck[2]), tailTip = wp(bi('Lion_Tail_01_05')), tail4 = wp(bi('Lion_Tail_01_04'));
+  const noseX = (() => { let m = -1e9; for (let i = 0; i < n; i++) m = Math.max(m, wpos[i * 3]); return m; })();
+  const feetY0 = bb.min.y;
+  const colors = (base, belly, dark) => {
+    const c = new Float32Array(n * 3), tl = tailTip.distanceTo(tail4);
+    for (let i = 0; i < n; i++) {
+      const x = wpos[i * 3], y = wpos[i * 3 + 1], z = wpos[i * 3 + 2], ny = wn.getY(i), hy = (y - bb.min.y) / H;
+      let r = base[0], g2 = base[1], b = base[2]; const mixTo = (t, k) => { r = lerp(r, t[0], k); g2 = lerp(g2, t[1], k); b = lerp(b, t[2], k); };
+      const tone = 0.94 + 0.12 * nz.fbm(x / H * 9, y / H * 9 + z / H * 7, 3); r *= tone; g2 *= tone; b *= tone;
+      if (ny > 0.3) { const k = 1 - 0.12 * smooth((ny - 0.3) / 0.6); r *= k; g2 *= k; b *= k; }           // rug iets donkerder
+      mixTo(belly, 0.75 * smooth((-ny - 0.25) / 0.6) * smooth((hy - 0.12) / 0.2));                         // buik en borst licht
+      mixTo(belly, 0.3 * smooth((0.42 - hy) / 0.3));                                                       // poten lichter naar beneden
+      _v.set(x, y, z); const dj = _v.distanceTo(jaw) / H, dn = (noseX - x) / H;
+      if (x > neckTop.x) { mixTo(belly, 0.7 * smooth((0.16 - dj) / 0.1)); if (dn < 0.03 && y > feetY0 + 0.6 * H) mixTo([0.2, 0.12, 0.1], smooth((0.03 - dn) / 0.015)); }   // snuit, neus
+      const dt = _v.distanceTo(tailTip); if (dt < tl * 1.1 && x < rootP.x) mixTo(dark, smooth((tl * 1.1 - dt) / (tl * 0.5)));   // staartpluim
+      c[i * 3] = lin(r); c[i * 3 + 1] = lin(g2); c[i * 3 + 2] = lin(b);
+    }
+    return c;
+  };
+  const feetY = bb.min.y;
+  // ogen: zoek het oppervlak van de kop met een straal van opzij
+  const probe = new THREE.Mesh(tg, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })), rc = new THREE.Raycaster(); tg.computeBoundingSphere(); tg.computeBoundingBox();
+  const eyes = []; for (const sz of [1, -1]) { rc.set(new THREE.Vector3(noseX - H * EYE[0], feetY + H * EYE[1], sz * H), new THREE.Vector3(0, 0, -sz)); const hit = rc.intersectObject(probe)[0]; if (hit) eyes.push(hit.point.clone().add(new THREE.Vector3(0, 0, -sz * H * 0.004))); }
+  const addEyes = (t, bones2) => { const g = new THREE.SphereGeometry(H * 0.0145, 10, 8), mt = new THREE.MeshStandardMaterial({ color: 0x1a0f08, roughness: 0.25 }); for (const e of eyes) { const m = new THREE.Mesh(g, mt); m.position.copy(e); m.scale.set(1.25, 1, 0.6); bones2[bi('Lion_Neck_Top')].attach(m); } };
+  const build = (kind, S, base, belly, dark, sc, mane) => {
+    // per soort een eigen exemplaar met eigen kleur en maat
+    const t = skClone(inner); let m; t.traverse(o => { if (o.isSkinnedMesh) m = o; });
+    m.geometry = m.geometry.clone(); m.geometry.setAttribute('color', new THREE.BufferAttribute(colors(base, belly, dark), 3)); m.material = matFur();
+    t.updateMatrixWorld(true); addEyes(t, m.skeleton.bones); if (mane) addMane(t, m.skeleton.bones, bi, H);
+    const s = S.sh * 1.0 / H * 1.22; t.scale.set(s * sc[0], s * sc[1], s * sc[2]);
+    t.position.set(-rootP.x * 0 , -feetY * s * sc[1], 0);
+    // midden van het lijf boven de oorsprong
+    const cx = (wp(bi('Lion_Spine_02')).x) ; t.position.x = -(Math.cos(0) * cx) * s * sc[0];
+    t.userData.bones = m.skeleton.bones; t.userData.H = H * s * sc[1]; t.userData.rootRest = rootP.y;
+    CAT.tpl[kind] = t;
+  };
+  CAT.build = build; CAT.ready = true;
+}
+
+// manen: plukken rond kop, hals en borst, vastgemaakt aan de botten zodat ze meebewegen
+function addMane(t, bones, bi, H) {
+  t.updateMatrixWorld(true);   // t heeft hier alleen zijn draaiing: wereld = modelruimte (x vooruit, y omhoog)
+  const P = (name) => new THREE.Vector3().setFromMatrixPosition(bones[bi(name)].matrixWorld);
+  const head = P('Lion_Head_Top'), nT = P('Lion_Neck_Top'), n2 = P('Lion_Neck_02'), n1 = P('Lion_Neck_01'), sT = P('Lion_Spine_Top'), s4 = P('Lion_Spine_04');
+  const r = rng(515), m0 = [0.74, 0.55, 0.3], m1 = [0.47, 0.3, 0.15], m2 = [0.15, 0.09, 0.055];
+  const groups = { 'Lion_Neck_Top': [], 'Lion_Neck_02': [], 'Lion_Neck_01': [], 'Lion_Spine_Top': [] };
+  const up = new THREE.Vector3(0, 1, 0), tmp = new THREE.Vector3(), dir = new THREE.Vector3();
+  const tuft = (p, d, len, rad, col, key) => {
+    const g = new THREE.ConeGeometry(rad, len, 5, 1, true); g.translate(0, len * 0.42, 0); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, d.clone().normalize())); g.translate(p.x, p.y, p.z);
+    const k = g.attributes.position.count, cl = new Float32Array(k * 3), sh = 0.85 + r() * 0.3; for (let i = 0; i < k; i++) { const tip = g.attributes.position.getY(i); cl[i * 3] = lin(col[0] * sh); cl[i * 3 + 1] = lin(col[1] * sh); cl[i * 3 + 2] = lin(col[2] * sh); }
+    g.setAttribute('color', new THREE.BufferAttribute(cl, 3)); g.deleteAttribute('uv'); g.deleteAttribute('normal'); groups[key].push(g);
+  };
+  // as van de manen: van achter de oren naar de schoft, en onderlangs naar de borst
+  const A = nT.clone().lerp(head, 0.35), B = sT.clone().lerp(s4, 0.25), axis = B.clone().sub(A), L = axis.length(); axis.normalize();
+  const side = new THREE.Vector3(0, 0, 1), upP = new THREE.Vector3().crossVectors(side, axis).normalize();
+  const mixc = (a, b, k) => [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)];
+  const N = 560;
+  for (let i = 0; i < N; i++) {
+    const u = Math.pow(r(), 0.8), th = r() * Math.PI * 2, c = Math.cos(th), s = Math.sin(th);   // c = 1 boven, -1 onder
+    const under = smooth((-c + 0.1) / 0.9), ring = u < 0.1 && c < 0.15;
+    if (u < 0.1 && c > -0.2) continue;   // voorhoofd blijft vrij
+    const ext = u * (1 + under * 0.6);                                    // onder loopt de kraag door tot op de borst
+    const rad = H * lerp(0.14, 0.27, smooth(u * 1.6)) * (u > 0.82 ? lerp(1, 0.8, (u - 0.82) / 0.18) : 1);
+    const ctr = A.clone().addScaledVector(axis, ext * L * (1 - under * 0.5)).addScaledVector(up, -under * u * H * 0.36);
+    const p = ctr.clone().addScaledVector(upP, c * rad * (c > 0 ? 0.95 : 1.1)).addScaledVector(side, s * rad * 0.82);
+    dir.copy(upP).multiplyScalar(c).addScaledVector(side, s).multiplyScalar(1.0).addScaledVector(axis, ring ? 0.3 : 0.6 + 0.5 * Math.max(c, 0) * (1 - u)).addScaledVector(up, ring ? -0.2 : -0.35 - under * 0.5);
+    const len = H * (0.2 + r() * 0.13) * (1 + under * 0.6) * (ring ? 0.5 : 1), col = u < 0.3 ? mixc(m0, m1, u / 0.3) : mixc(m1, m2, smooth((u - 0.3) / 0.5 + under * 0.25));
+    tuft(p, dir, len, H * (0.06 + r() * 0.03), col, u < 0.3 ? 'Lion_Neck_Top' : u < 0.55 ? 'Lion_Neck_02' : u < 0.8 ? 'Lion_Neck_01' : 'Lion_Spine_Top');
+  }
+  const mat = matFur(); mat.side = THREE.DoubleSide;
+  for (const key in groups) { if (!groups[key].length) continue; const mm = new THREE.Mesh(mergeGeometries(groups[key]), mat); mm.geometry.computeVertexNormals(); mm.castShadow = true; mm.name = 'mane'; bones[bi(key)].attach(mm); }
+}
+
+export function makeCat(kind, S, seed) {
+  const tpl = CAT.tpl[kind], inner = skClone(tpl), root = new THREE.Group(); root.add(inner);
+  let mesh; inner.traverse(o => { if (o.isSkinnedMesh) mesh = o; });
+  const bones = mesh.skeleton.bones, r = rng(seed * 31 + 7);
+  return { cat: true, kind, S, root, inner, bones, cur: new Float32Array(CAT.NB * 4).fill(NaN), curP: new Float32Array(CAT.NB * 3), a: new Float32Array(CAT.NB * 4), b: new Float32Array(CAT.NB * 4), pa: new Float32Array(CAT.NB * 3), pb: new Float32Array(CAT.NB * 3),
+    t: r() * 10, ph: r(), pounce: 0, pounceDur: 0.45, crouch: 0, lie: 0, side: 0, runF: 0, eatF: 0, yaw: 0, pitch: 0, baseY: inner.position.y, baseX: inner.position.x, lieSide: r() < 0.5 ? 1 : -1, H: tpl.userData.H, qY: new THREE.Quaternion().setFromAxisAngle(AX.y, tpl.rotation.y) };
+}
+
+// houding op een (gebroken) beeldnummer, in out/outP
+function sample(f, out, outP) {
+  const { NB, Q, Pp, F } = CAT; f = clamp(f, 0, F - 1.001); const f0 = Math.floor(f), k = f - f0, a = f0 * NB, b = (f0 + 1) * NB;
+  for (let i = 0; i < NB; i++) { _q.fromArray(Q, (a + i) * 4); _q2.fromArray(Q, (b + i) * 4); _q.slerp(_q2, k).toArray(out, i * 4); }
+  for (let i = 0; i < NB * 3; i++) outP[i] = Pp[a * 3 + i] + (Pp[b * 3 + i] - Pp[a * 3 + i]) * k;
+}
+function blendInto(A, k) { // a = meng(a, b, k)
+  const NB = CAT.NB; for (let i = 0; i < NB; i++) { _q.fromArray(A.a, i * 4); _q2.fromArray(A.b, i * 4); _q.slerp(_q2, k).toArray(A.a, i * 4); }
+  for (let i = 0; i < NB * 3; i++) A.pa[i] += (A.pb[i] - A.pa[i]) * k;
+}
+// lus met zachte naad: het einde vloeit over in het begin
+function loop(A, seg, ph, toB) {
+  const [f0, f1] = seg, n = f1 - f0, x = (ph - Math.floor(ph)) * n, out = toB ? A.b : A.a, outP = toB ? A.pb : A.pa;
+  sample(f0 + x, out, outP);
+  const w = Math.min(3, n * 0.25); if (x > n - w) { const sv = A._s || (A._s = new Float32Array(CAT.NB * 4)), sp = A._sp || (A._sp = new Float32Array(CAT.NB * 3)); sample(f0, sv, sp); const k = (x - (n - w)) / w, NB = CAT.NB;
+    for (let i = 0; i < NB; i++) { _q.fromArray(out, i * 4); _q2.fromArray(sv, i * 4); _q.slerp(_q2, k).toArray(out, i * 4); } for (let i = 0; i < NB * 3; i++) outP[i] += (sp[i] - outP[i]) * k; }
+}
+// draai een bot om een as in modelruimte (na de houding)
+function twist(A, i, axis, ang) {
+  if (Math.abs(ang) < 1e-4) return; const b = A.bones[i];
+  _q3.copy(A.qY); let p = b.parent; const chain = []; while (p && p !== A.inner) { chain.push(p); p = p.parent; }
+  for (let k = chain.length - 1; k >= 0; k--) _q3.multiply(chain[k].quaternion);          // ouder-oriëntatie in modelruimte
+  _q.setFromAxisAngle(axis, ang); _q2.copy(_q3).invert().multiply(_q).multiply(_q3);    // omgezet naar de ruimte van de ouder
+  b.quaternion.premultiply(_q2);
+}
+
+export function animateCat(A, dt, st) {
+  const S = A.S, sp = st.speed || 0, mode = st.mode, k = 1 - Math.exp(-dt * 7); A.t += dt;
+  A.crouch = lerp(A.crouch, mode === 'stalk' ? 1 : 0, k); A.lie = lerp(A.lie, mode === 'rest' ? 1 : 0, 1 - Math.exp(-dt * 3)); A.side = lerp(A.side, mode === 'dead' ? 1 : 0, 1 - Math.exp(-dt * 5));
+  A.eatF = lerp(A.eatF, mode === 'eat' || mode === 'drink' ? 1 : 0, 1 - Math.exp(-dt * 4));
+  A.runF = lerp(A.runF, smooth((sp - 3.2) / 3.2), k);
+  const moving = smooth(sp / 0.5), sc = A.H / 1.2;
+  A.ph += dt * sp / (lerp(1.75, 4.1, A.runF) * sc * (1 - 0.3 * A.crouch));
+  // basis: staan, lopen, rennen
+  loop(A, SEG.walk, A.ph, false);
+  if (A.runF > 0.01) { loop(A, SEG.run, A.ph, true); blendInto(A, A.runF); }
+  if (moving < 0.99) { sample(SEG.stand, A.b, A.pb); blendInto(A, 1 - moving); }
+  if (A.crouch > 0.01) { sample(SEG.crouch, A.b, A.pb); blendInto(A, A.crouch * (0.62 - 0.14 * moving)); }
+  if (A.eatF > 0.01) { const [e0, e1] = SEG.eat, x = (A.t * (mode === 'drink' ? 0.25 : 0.5)) % 2, tri = x < 1 ? x : 2 - x; sample(e0 + (mode === 'drink' ? 4 + tri * 6 : tri * (e1 - e0)), A.b, A.pb); blendInto(A, A.eatF); }
+  if (A.pounce > 0) { A.pounce -= dt; const u = 1 - clamp(A.pounce / A.pounceDur, 0, 1); sample(lerp(SEG.leap[0] + 3, SEG.leap[1], u), A.b, A.pb); blendInto(A, smooth(Math.min(u * 6, (1 - u) * 5 + 0.25, 1))); A._pk = 1; }
+  const lieK = Math.max(A.lie, A.side); const rb0 = 0;
+  if (lieK > 0.01) { sample(SEG.stand, A.b, A.pb); blendInto(A, lieK * 0.85); }
+  // naar de botten, met zachte overgang
+  const NB = CAT.NB, first = Number.isNaN(A.cur[0]), kk = first ? 1 : 1 - Math.exp(-dt * (A.pounce > 0 ? 30 : 16)), R = CAT.root;
+  for (let i = 0; i < NB; i++) { const b = A.bones[i]; if (first) _q.fromArray(A.a, i * 4); else { _q.fromArray(A.cur, i * 4); _q2.fromArray(A.a, i * 4); _q.slerp(_q2, kk); } _q.toArray(A.cur, i * 4); b.quaternion.copy(_q); }
+  for (let i = 0; i < NB * 3; i++) A.curP[i] = first ? A.pa[i] : A.curP[i] + (A.pa[i] - A.curP[i]) * kk;
+  for (let i = 0; i < NB; i++) A.bones[i].position.fromArray(A.curP, i * 3);
+  // op de plaats blijven: alleen de hoogte van de romp volgt de opname
+  const rb = A.bones[R], f0 = SEG.stand * NB + R; rb.position.x = CAT.Pp[f0 * 3]; rb.position.z = CAT.Pp[f0 * 3 + 2];
+  if (A.pounce > 0) rb.position.y = lerp(rb.position.y, CAT.Pp[f0 * 3 + 1], 0.75);
+  // kop: kijken, alert, ademen
+  const ty = clamp(st.lookYaw || 0, -1.1, 1.1) + A.lie * A.lieSide * -0.25, tp = (mode === 'alert' ? 0.32 : 0) + A.lie * 0.3 + (mode === 'idle' ? Math.sin(A.t * 0.6) * 0.03 : 0);
+  A.yaw = lerp(A.yaw, ty, 1 - Math.exp(-dt * 5)); A.pitch = lerp(A.pitch, tp, 1 - Math.exp(-dt * 5));
+  for (const i of CAT.neck) { twist(A, i, AX.y, -A.yaw / 3); twist(A, i, AX.z, A.pitch / 3); }
+  const br = Math.sin(A.t * (mode === 'rest' ? 1.3 : 2.2)) * 0.012 * (1 - moving); twist(A, CAT.spine[1], AX.z, br);
+  // rusten: op de buik, poten gevouwen (sfinx)
+  if (A.lie > 0.01) {
+    const L = A.lie, RP = globalThis.RP || REST;
+    rb.position.y -= L * RP[7];
+    for (const lg of CAT.legs) { twist(A, lg.f[0], AX.z, L * RP[0]); twist(A, lg.f[1], AX.z, L * RP[1]); twist(A, lg.f[2], AX.z, L * RP[2]); twist(A, lg.h[0], AX.z, L * RP[3]); twist(A, lg.h[1], AX.z, L * RP[4]); twist(A, lg.h[2], AX.z, L * RP[5]); twist(A, lg.h[3], AX.z, L * RP[6]); }
+  }
+  // dood: op de zij
+  const roll = A.side * 1.5 * A.lieSide;
+  A.inner.rotation.x = roll; const hh = A.H * 0.62, sr = Math.sin(Math.abs(roll)), cr = Math.cos(roll);
+  A.inner.position.y = A.baseY * cr + A.side * A.H * 0.2; A.inner.position.z = -Math.sign(roll || 1) * sr * hh * 0.55;
+}

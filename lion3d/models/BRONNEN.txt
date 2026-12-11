@@ -1,0 +1,11 @@
+Bronnen van de 3D-modellen in deze map
+
+lion.glb
+  Titel:    Lion Animated
+  Maker:    Zee (https://sketchfab.com/zamanozitech)
+  Bron:     https://sketchfab.com/3d-models/lion-animated-d30f4862f2464284b157e377e6540d6c
+  Licentie: Creative Commons Naamsvermelding 4.0 (CC BY 4.0), http://creativecommons.org/licenses/by/4.0/
+  Gebruik:  toegestaan, ook commercieel, mits de maker wordt genoemd en wijzigingen worden aangegeven.
+  Gedownload door Antonie op 11 december 2026 (GLB), bestand ongewijzigd.
+  Wijzigingen in het spel (src/cat.js): kleur per punt, ogen en manen toegevoegd, houdingen uit de
+  meegeleverde opname gemengd en aangevuld (liggen, kijken). De naamsvermelding staat op het titelscherm.

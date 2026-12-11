@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rng, makeNoise, clamp, lerp, smooth, TAU } from './util.js';
+import { CAT, makeCat, animateCat } from './cat.js';
 
 const nzA = makeNoise(4242);
 const lin = (v) => Math.pow(v, 2.2);
@@ -125,6 +126,7 @@ export const SPECIES = {
 
 export function makeAnimal(kind, seed = 1) {
   const S = SPECIES[kind], r = rng(seed * 7919 + 13);
+  if (CAT.ready && S.head === 'kat') { if (!CAT.tpl.leeuw) { CAT.build('leeuw', SPECIES.leeuw, [0.69, 0.53, 0.33], CREAM, DARK, [1.0, 1.04, 1.12], true); CAT.build('leeuwin', SPECIES.leeuwin, [0.78, 0.63, 0.43], CREAM, DARK, [1, 1, 1], false); } return makeCat(kind, S, seed); }
   const tone = 0.93 + r() * 0.14;
   const base = mulc(S.base, tone), belly = S.belly, dark = S.dark;
   if (S.stripes && !_stripe) _stripe = stripeTexture();
@@ -280,6 +282,7 @@ export function makeAnimal(kind, seed = 1) {
 
 // Zet de houding. st: {speed, mode: 'idle'|'move'|'stalk'|'rest'|'eat'|'drink'|'dead'|'alert', lookYaw}
 export function animate(A, dt, st) {
+  if (A.cat) return animateCat(A, dt, st);
   const S = A.S, sp = st.speed || 0;
   A.t += dt;
   const k = 1 - Math.exp(-dt * 7);

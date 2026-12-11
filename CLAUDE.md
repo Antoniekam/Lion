@@ -1,6 +1,6 @@
 # Lion – leeuwenspel (savanne-simulatie)
 
-Spel van Antonie, gebouwd met Claude. Alles staat in **één bestand: `lion.html`** (canvas + JavaScript, ±4200 regels, geen build, geen libraries). Openen = dubbelklikken in de browser.
+Spel van Antonie, gebouwd met Claude. Alles staat in **één bestand: `lion.html`** (canvas + JavaScript, ±4400 regels, geen build, geen libraries). Openen = dubbelklikken in de browser.
 
 ## Werkwijze (wensen van Antonie)
 - Antwoord **in het Nederlands, kort en informatief** (veel info in weinig tekst; lezen kost hem tijd).
@@ -18,6 +18,23 @@ Spel van Antonie, gebouwd met Claude. Alles staat in **één bestand: `lion.html
 
 ## Opbouw van lion.html (secties staan als `// ===== naam =====`)
 basis · wereld · concurrenten (luipaard, jachtluipaard, wilde honden) · water & dorst · rivier · spelstatus · invoer · beweging leeuwen · automatische piloot (ook het brein van rivaliserende troepen: `autoControl`) · prooi (`updatePrey`) · gevaarlijke dieren · ervaring/rangen/littekens · perks · hulpscherm · banners · jachtscore · dagdoelen · prestaties · gedenklijst/stamboom/dynastie · gebieden (wildstand, claims) · dynastie (koningin, zonen, bastaarden, loyaliteit, missies) · diplomatie · beleid/risico/conditie · band met je leeuw (verhaal, momenten, afscheid) · koningschap · taken & hol · groepsjacht · wind · seizoenen & grote trek · nemesis · held/levels/opvolging · gevecht-lock · tutorial · duel oefenen · duel · dag/nacht · geluid · `update()` · tekenen · HUD · opslaan/laden · dorp/mensen/vee · hyena- en hondenholen · alarm dorst/honger · verdedig het hol · zoomstanden · lus.
+
+## Online & repo
+- GitHub: `Antoniekam/Lion` (alles onder Antoniekam). `main` = speelbare versie, werk op branch `verbeteringen`.
+- Online via Cloudflare Worker `lion`: https://lion.steep-paper-381c.workers.dev/ (main) en `/test/` (branch verbeteringen). De Worker haalt de bestanden live uit GitHub, dus pushen = online.
+
+## Graphics (sinds dec 2026)
+- `buildTerrain`: ruis-kleurveld (`vnoise`/`fbm`) met vochtkaart rond water, wildpaden, termietenheuvels, struiken, kopjes, rivier met oevers/zandbanken. Seizoenslaag `greenL` met `GREEN` (0–1, groeit in regentijd).
+- `drawTree`: acacia-sprites (`treeSprite`, cache `TSPR`) met schaduw die met de zon meedraait (`sunV()`).
+- `drawGrassSway` (wuivend hoog gras, buigt weg voor je leeuw), `drawClouds` (wolkenschaduw), `grade()` (middaglicht, gouden uur, maanlicht via multiply).
+- `drawLion`: gespierd lijf (bezier), manen in plukken, kop met oren/ogen/neus.
+
+## Troep als sleutel (sinds dec 2026)
+- **Troepband** `PT.band` 0–100 (`bandAdd`): + samen jagen, rusten bij het hol, geboortes; − honger, verlies, troep alleen laten. Effect: jachtsnelheid leeuwinnen (`troopSpd`), **Samen sterk** `HERO._samen` (tot +16% in `effStr`).
+- **Jaagsters**: `l.hx` jachtervaring → `hxLvl` 0–3 (leerling, jaagster, ervaren, meesterjager): sneller en minder snel opgemerkt (`troopStealth`). `leidster()` = beste jaagster.
+- **Middaghitte** `heatF()`: sprinten kost meer, herstel trager buiten de schaduw.
+- **Levensloop** `CHAPS`/`CHAP`/`CHAP_ST`: 5 hoofdstukken met doelen (`chapTick`, `chapLine` in de HUD).
+- Alles zit in sectie `// ===== troep als sleutel =====`; opgeslagen als `BAND`, `CHAP`, `CHAP_ST`.
 
 ## Kernbegrippen
 - Wereld `WORLD=7200`, `DAY=240` s; jaar = 6 dagen (3 regen, 3 droog, soms strenge droogte `SEVERE`).
@@ -37,7 +54,7 @@ Alles wordt met WebAudio gesynthetiseerd. Echte bestanden in `sounds/` vervangen
 ## Openstaande ideeën
 - Welpen opvoeden (spelen, leren jagen, eigenschappen als volwassene).
 - Ouderdom en de laatste strijd van de koning (finale per generatie).
-- Leeuwinnen met karakter (leidster, vriendschappen, ruzies).
+- Leeuwinnen met karakter (vriendschappen, ruzies); leidster bestaat nu (beste jaagster).
 - Bosbrand/onweer in de droogte; ziekte-uitbraak; spelmodi/scenario's/prestaties.
 - Vaardigheden: erfenis (erfgenaam erft 1 vaardigheid), upgrades naar niveau 2.
 - Geschenk zichtbaar maken (leeuwin sleept karkas naar de grens).

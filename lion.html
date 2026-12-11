@@ -3789,13 +3789,13 @@ function drawGrassSway(vis){if(Z<.45)return;const A=pride[active],wa=WIND.a,wx=M
       const P=paths[q.c],tx=wx*sw+bx,ty=wy*sw+by;
       for(let j=-1;j<=1;j++){const x=q.x+j*2.2,y=q.y;P.moveTo(x,y);P.quadraticCurveTo(x+tx*.4,y-q.h*.6+ty*.4,x+tx+j*2,y-q.h+ty)}}}
   if(!any)return;for(let i=0;i<3;i++){ctx.strokeStyle=GCOL[gt][i];ctx.lineWidth=i?1.3:1.1;ctx.stroke(paths[i])}}
-let CLOUDS=null;
+let CLOUDS=null,CLOUD_SPR=null;
 function drawClouds(cx,cy,VW,VH){if(!CLOUDS){CLOUDS=[];for(let i=0;i<22;i++)CLOUDS.push({x:rnd(0,WORLD),y:rnd(0,WORLD),r:rnd(260,620),k:rnd(.5,1)})}
   const day=1-NF;if(day<.05)return;const cov=SEASON==='regen'?.9:.45,sp=14+rainA*20;
-  for(const c of CLOUDS){c.x=(c.x+Math.cos(WIND.a)*sp*.016+WORLD+1400)%(WORLD+1400)-700;c.y=(c.y+Math.sin(WIND.a)*sp*.016+WORLD+1400)%(WORLD+1400)-700;
+  for(const c of CLOUDS){const WW=WORLD+1400;c.x=((c.x+700+Math.cos(WIND.a)*sp*.016)%WW+WW)%WW-700;c.y=((c.y+700+Math.sin(WIND.a)*sp*.016)%WW+WW)%WW-700;
     if(c.k>cov||c.x<cx-c.r||c.x>cx+VW+c.r||c.y<cy-c.r||c.y>cy+VH+c.r)continue;
-    ctx.save();ctx.translate(c.x,c.y);ctx.rotate(.4);ctx.scale(1,.7);const g=ctx.createRadialGradient(0,0,c.r*.15,0,0,c.r);g.addColorStop(0,`rgba(30,25,40,${(.16*day).toFixed(3)})`);g.addColorStop(.6,`rgba(30,25,40,${(.1*day).toFixed(3)})`);g.addColorStop(1,'rgba(30,25,40,0)');
-    ctx.fillStyle=g;ctx.beginPath();ctx.arc(0,0,c.r,0,TAU);ctx.fill();ctx.restore()}}
+    if(!CLOUD_SPR){CLOUD_SPR=document.createElement('canvas');CLOUD_SPR.width=CLOUD_SPR.height=256;const q=CLOUD_SPR.getContext('2d'),g=q.createRadialGradient(128,128,19,128,128,128);g.addColorStop(0,'rgba(30,25,40,.16)');g.addColorStop(.6,'rgba(30,25,40,.1)');g.addColorStop(1,'rgba(30,25,40,0)');q.fillStyle=g;q.fillRect(0,0,256,256)}
+    ctx.save();ctx.translate(c.x,c.y);ctx.rotate(.4);ctx.scale(1,.7);ctx.globalAlpha=day;ctx.drawImage(CLOUD_SPR,-c.r,-c.r,c.r*2,c.r*2);ctx.restore()}}
 function grade(dk){const h=hourOf(),noon=clamp(1-Math.abs(h-13)/4,0,1)*(1-NF),dry=SEASON==='droog'?1:.4;
   ctx.save();
   // middaghitte: fel, iets uitgebleekt

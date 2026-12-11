@@ -4,6 +4,7 @@ import * as W from './world.js';
 import { G, steer, emit, goal, passable } from './game.js';
 import { P, startDuel, go, idleAtDen, show } from './pride.js';
 import { rng, clamp, lerp, angDiff, TAU } from './util.js';
+import { tribeAct, tribeDuelEnd, tribeMark, tribeOf } from './tribes.js';
 
 const R = rng(9001);
 export const RN = 7, RC = W.SIZE / RN;
@@ -14,7 +15,7 @@ const adjacent = (r) => RL.reg.some(o => o.own === 1 && Math.abs(o.i - r.i) <= 1
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const lookAt = (e, t) => clamp(angDiff(e.h, Math.atan2(t.z - e.z, t.x - e.x)), -1.1, 1.1);
 
-function mk(scene, kind, seed, x, z, name, title, i) {
+export function mk(scene, kind, seed, x, z, name, title, i) {
   const A = makeAnimal(kind, seed); scene.add(A.root); A.root.visible = false;
   return { kind, A, S: A.S, x, z, y: 0, h: R() * TAU, speed: 0, st: 'rest', timer: 5 + R() * 20, hp: 100, maxhp: 100, mode: 'rest', look: 0, tired: 0, cd: 0, i, name, title, tx: 0, tz: 0 };
 }
@@ -59,7 +60,7 @@ export function duelEnd(win, D) {
   } else if (D.kind === 'rival') {
     if (win) { conquer(false); P.band = Math.min(100, P.band + 10); emit('conquer', 'Twee leeuwinnen van de Rode Manen sluiten zich bij je aan'); goal('rival'); }
     else rv.st = 'home';
-  }
+  } else if (D.kind === 'tribe') tribeDuelEnd(win, D);
 }
 function tryRoar(I, dpl) {
   if (I.roared || dpl > 38) return false; I.roared = true;
@@ -73,7 +74,7 @@ export function realmAct(p, inp) {
   const I = RL.intr, rv = RL.rival;
   if ((I.st === 'face' || I.st === 'come') && dist(I.e, p) < 14) { G.hint = ['E', 'Val de indringer aan']; if (inp.actPressed) startDuel(I.e, 'intruder', { wind: 0.72, dmg: 12 }); return true; }
   if (rv.st === 'home' && dist(rv.king, p) < 14) { G.hint = ['E', 'Daag de koning van de Rode Manen uit']; if (inp.actPressed) startDuel(rv.king, 'rival', { wind: 0.58, dmg: 16 }); return true; }
-  return false;
+  return tribeAct(p, inp);
 }
 
 export function updateRealm(dt, inp) {
@@ -141,7 +142,7 @@ export function updateRealm(dt, inp) {
   if (!on) return;
   // ---------- gebied ----------
   if (RL.last !== here) {
-    if (RL.last && RL.last.own !== here.own && !P.duel) emit('info', here.own === 1 ? 'Je eigen gebied' : here.own === 2 ? 'Gebied van de Rode Manen' : 'Niemandsland');
+    if (RL.last && RL.last.own !== here.own && !P.duel) emit('info', here.own === 1 ? 'Je eigen gebied' : here.own === 2 ? 'Gebied van de Rode Manen' : here.own > 2 ? 'Gebied van de ' + tribeOf(here.own).name : 'Niemandsland');
     RL.last = here;
   }
   if (G.day !== RL.day) {
@@ -154,6 +155,7 @@ export function updateRealm(dt, inp) {
   if (inp.markPressed && RL.markCd <= 0 && !P.duel && !p.act && !p.leap && p.lock <= 0) {
     if (!here.land) emit('info', 'Hier valt niets te markeren');
     else if (here.own === 2) { RL.markCd = 5; p.lock = 0.9; if (rv.st === 'home') { rv.st = 'hunt'; emit('provoke', 'De koning van de Rode Manen komt op je af'); } }
+    else if (here.own > 2) tribeMark(here);
     else if (here.own === 1) { RL.markCd = 4; p.lock = 0.9; here.claim = 100; emit('info', 'Grens opnieuw gemarkeerd'); }
     else if (!can) emit('info', 'Te ver van je rijk: markeer een gebied dat aan je rijk grenst');
     else if (here.claim > 0 && !far) emit('info', 'Zet de tweede geurvlag een eind verderop');

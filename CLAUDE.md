@@ -50,7 +50,7 @@ basis · wereld · concurrenten (luipaard, jachtluipaard, wilde honden) · water
 - Duel: de rest van de wereld staat stil; camera centreert op het duel.
 
 ## Geluid
-Alles wordt met WebAudio gesynthetiseerd. Echte bestanden in `sounds/` vervangen dat automatisch (zie `sounds/LEESMIJ_geluiden.txt`). Nu aanwezig: savanne_dag, savanne_nacht, regen, koe(2), hond(2) uit ESC-50 (**CC BY-NC: niet commercieel**, bronnen in `sounds/BRONNEN.txt`). Ontbrekend: brul, hyena, olifant, plons. Voor commercieel gebruik: Pixabay, Mixkit, Kenney, Sonniss GDC-bundel, ZapSplat (met naamsvermelding) of Freesound CC0.
+Alles wordt met WebAudio gesynthetiseerd. Echte bestanden in `sounds/` vervangen dat automatisch (`SND_FILES` → `sounds/<naam>.mp3|ogg|wav`). In de repo aanwezig: **brul, hyena, olifant, plons** (gemaakt met ElevenLabs Sound Effects, flow `BAisGBOraEjns1u8ghnv`; stilte aan begin/eind weggeknipt; bron in `sounds/BRONNEN.txt`). Niet in de repo: savanne_dag, savanne_nacht, regen, koe(2), hond(2) (ESC-50, **CC BY-NC: niet commercieel**, stonden alleen lokaal bij Antonie); die blijven online dus gesynthetiseerd. Trailermuziek: ElevenLabs Music, gemonteerd met `promo/muziek.sh`.
 
 ## Openstaande ideeën
 - Welpen opvoeden (spelen, leren jagen, eigenschappen als volwassene).
@@ -59,4 +59,4 @@ Alles wordt met WebAudio gesynthetiseerd. Echte bestanden in `sounds/` vervangen
 - Bosbrand/onweer in de droogte; ziekte-uitbraak; spelmodi/scenario's/prestaties.
 - Vaardigheden: erfenis (erfgenaam erft 1 vaardigheid), upgrades naar niveau 2.
 - Geschenk zichtbaar maken (leeuwin sleept karkas naar de grens).
-- Echte geluiden voor brul, hyena, olifant, plons (commercieel bruikbaar).
+- Echte geluiden voor savanne-achtergrond, regen, koe, hond, klap, succes (commercieel bruikbaar).

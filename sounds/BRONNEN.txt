@@ -1,0 +1,11 @@
+Geluiden in deze map
+
+brul.mp3, hyena.mp3, olifant.mp3, plons.mp3
+  Gemaakt met ElevenLabs Sound Effects (model eleven_text_to_sound_v3), 11 december 2026,
+  in het ElevenLabs-account van Antonie (flow BAisGBOraEjns1u8ghnv).
+  Bewerking: stilte aan begin en eind weggeknipt, korte fade-out.
+  Gebruiksrechten volgen het ElevenLabs-abonnement van het account
+  (commercieel gebruik vereist een betaald abonnement).
+
+Het spel laadt automatisch sounds/<naam>.mp3 (of .ogg/.wav); ontbreekt een bestand,
+dan klinkt het nagemaakte WebAudio-geluid. Namen: zie SND_FILES in lion.html.

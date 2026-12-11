@@ -124,7 +124,7 @@ export function makeTerrain(maps, tex) {
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.96, 0.45, smoothstep(0.35, 0.0, vW.y));');
   };
   const mesh = new THREE.Mesh(geo, mat);
-  mesh.receiveShadow = true; mesh.castShadow = true;
+  mesh.receiveShadow = true;
   return { mesh, splatT, tintT };
 }
 

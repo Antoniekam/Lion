@@ -17,8 +17,12 @@ import { clamp, lerp, smooth } from './util.js';
 
 const $ = (id) => document.getElementById(id);
 const qs = new URLSearchParams(location.search);
-const QUAL = qs.get('q') || localStorage.getItem('lion3d-q') || 'high';
-const Q = { low: { grass: 30000, shadow: 1024, pr: 1, bloom: false, msaa: 0 }, med: { grass: 70000, shadow: 2048, pr: 1.25, bloom: true, msaa: 4 }, high: { grass: 130000, shadow: 4096, pr: 2, bloom: true, msaa: 4 } }[QUAL] || {};
+function guessQuality() {
+  try { const g = document.createElement('canvas').getContext('webgl2'), e = g.getExtension('WEBGL_debug_renderer_info'), n = e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : '';
+    return /Intel|UHD|Iris|Mali|Adreno|PowerVR|SwiftShader|llvmpipe/i.test(n) ? 'med' : 'high'; } catch (e) { return 'med'; }
+}
+const QUAL = qs.get('q') || localStorage.getItem('lion3d-q') || guessQuality();
+const Q = { low: { grass: 22000, blades: 3, shadow: 1024, pr: 1, bloom: false, msaa: 0 }, med: { grass: 46000, blades: 3, shadow: 2048, pr: 1.25, bloom: true, msaa: 4 }, high: { grass: 100000, blades: 5, shadow: 4096, pr: 2, bloom: true, msaa: 4 } }[QUAL] || {};
 
 const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -34,8 +38,7 @@ const tex = makeDetailTextures();
 const heightT = makeHeightTexture();
 const terrain = makeTerrain(maps, tex); scene.add(terrain.mesh);
 const water = makeWater(heightT, tex.macro); scene.add(water);
-const TILE = 116;
-const grass = makeGrass(Q.grass, TILE, heightT, terrain.tintT); scene.add(grass.mesh);
+const grass = makeGrass(Q.grass, Q.blades, heightT, terrain.tintT); scene.add(grass.mesh);
 const flora = makeFlora(tex.rock); scene.add(flora.group);
 const sky = makeSky(scene, Q.shadow);
 initGame(scene); initHud();
@@ -76,7 +79,7 @@ function buildComposer() {
   const rt = new THREE.WebGLRenderTarget(w * pr, h * pr, { type: THREE.HalfFloatType, samples: Q.msaa });
   composer = new EffectComposer(renderer, rt);
   composer.addPass(new RenderPass(scene, camera));
-  if (Q.bloom) { bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.16, 0.7, 0.95); composer.addPass(bloom); }
+  if (Q.bloom) { bloom = new UnrealBloomPass(new THREE.Vector2(w / 2, h / 2), 0.16, 0.7, 0.95); composer.addPass(bloom); }
   grade = new ShaderPass(Grade); composer.addPass(grade);
   composer.addPass(new OutputPass());
 }
@@ -201,6 +204,7 @@ function frame(dt) {
   updateCamera(dt, !G.started);
   sky.update(G.time, focus, cam.dist * 1.25 + 22);
   renderer.toneMappingExposure = sky.exposure;
+  { const big = cam.dist > 52; grass.U.uTile.value = big ? 132 : 64; grass.U.uWide.value = big ? 1.9 : 1; }
   grass.U.uT.value = T; grass.U.uFocus.value.copy(focus); grass.U.uLion.value.set(G.player.x, G.player.y, G.player.z); grass.U.uWind.value.set(G.wind.x, G.wind.z);
   flora.wind.value = T; flora.lionU.value.set(G.player.x, G.player.y + 0.8, G.player.z);
   const wu = water.material.uniforms; wu.uT.value = T; wu.uSun.value.copy(sky.dir); wu.uSunC.value.copy(sky.sunCol).multiplyScalar(sky.sun.intensity * 0.5); wu.uSky.value.copy(scene.fog.color).lerp(sky.skyCol, 0.5).multiplyScalar(lerp(0.3, 1, sky.dayF)); wu.uFogC.value.copy(scene.fog.color); wu.uFogD.value = scene.fog.density; wu.uAmb.value = sky.amb;
@@ -216,7 +220,7 @@ function loop(now) {
   frame(dt);
   // te traag? dan automatisch iets minder zwaar
   fpsAcc += dt; fpsN++;
-  if (fpsAcc > 2) { const fps = fpsN / fpsAcc; fpsNow = fps; window.LION.fps = fps; fpsAcc = 0; fpsN = 0; if (fps < 28) lowT++; else lowT = 0; if (lowT >= 2 && renderer.getPixelRatio() > 0.8) { lowT = 0; renderer.setPixelRatio(Math.max(0.75, renderer.getPixelRatio() * 0.8)); grass.mesh.geometry.instanceCount = Math.max(20000, grass.mesh.geometry.instanceCount * 0.7 | 0); resize(); } }
+  if (fpsAcc > 2) { const fps = fpsN / fpsAcc; fpsNow = fps; window.LION.fps = fps; fpsAcc = 0; fpsN = 0; if (fps < 28) lowT++; else lowT = 0; if (lowT >= 2) { lowT = 0; const gi = grass.mesh.geometry; if (gi.instanceCount > 20000) gi.instanceCount = Math.max(20000, gi.instanceCount * 0.75 | 0); else if (renderer.getPixelRatio() > 1) { renderer.setPixelRatio(1); resize(); } } }
   requestAnimationFrame(loop);
 }
 window.LION = { G, W, cam, frame, update, start, inp, keys, sky, renderer, scene, camera, THREE, setPaused: (v) => { paused = v; } };

@@ -1,0 +1,225 @@
+// ===== Lion 3D: opstart, camera, invoer en de hoofdlus =====
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import * as W from './world.js';
+import { makeDetailTextures, makeHeightTexture, makeTerrain, makeWater } from './terrain.js';
+import { makeGrass } from './grass.js';
+import { makeFlora } from './flora.js';
+import { makeSky } from './sky.js';
+import { G, initGame, update } from './game.js';
+import { initHud, updateHud, banner, setWind } from './hud.js';
+import { initAudio, ambience, sfx, setMute } from './audio.js';
+import { clamp, lerp, smooth } from './util.js';
+
+const $ = (id) => document.getElementById(id);
+const qs = new URLSearchParams(location.search);
+const QUAL = qs.get('q') || localStorage.getItem('lion3d-q') || 'high';
+const Q = { low: { grass: 30000, shadow: 1024, pr: 1, bloom: false, msaa: 0 }, med: { grass: 70000, shadow: 2048, pr: 1.25, bloom: true, msaa: 4 }, high: { grass: 130000, shadow: 4096, pr: 2, bloom: true, msaa: 4 } }[QUAL] || {};
+
+const canvas = $('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, Q.pr));
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1;
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(30, 1, 1, 900);
+
+// ---------- wereld ----------
+const maps = W.generate();
+const tex = makeDetailTextures();
+const heightT = makeHeightTexture();
+const terrain = makeTerrain(maps, tex); scene.add(terrain.mesh);
+const water = makeWater(heightT, tex.macro); scene.add(water);
+const TILE = 116;
+const grass = makeGrass(Q.grass, TILE, heightT, terrain.tintT); scene.add(grass.mesh);
+const flora = makeFlora(tex.rock); scene.add(flora.group);
+const sky = makeSky(scene, Q.shadow);
+initGame(scene); initHud();
+
+// stof en zwevende pluisjes
+const dustTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,0.9)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
+const dust = []; for (let i = 0; i < 70; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: dustTex, color: 0xcbb089, transparent: true, opacity: 0, depthWrite: false })); s.visible = false; scene.add(s); dust.push({ s, life: 0, max: 1, vx: 0, vy: 0, vz: 0, size: 1 }); }
+let dustI = 0;
+function puff(x, y, z, size, life, col) { const d = dust[dustI = (dustI + 1) % dust.length]; d.s.position.set(x, y, z); d.life = d.max = life; d.size = size; d.vx = (Math.random() - 0.5) * 0.8 + G.wind.x * 0.5; d.vz = (Math.random() - 0.5) * 0.8 + G.wind.z * 0.5; d.vy = 0.5 + Math.random() * 0.5; d.s.visible = true; d.s.material.color.set(col || 0xcbb089); }
+const motes = (() => {
+  const n = 500, pos = new Float32Array(n * 3); for (let i = 0; i < n * 3; i++) pos[i] = Math.random();
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uF: { value: new THREE.Vector3() }, uT: { value: 0 }, uW: { value: new THREE.Vector2(1, 0) }, uA: { value: 1 }, uS: { value: 1 } },
+    vertexShader: `uniform vec3 uF; uniform float uT, uS; uniform vec2 uW; varying float vA;
+      void main(){ vec3 p = position; vec2 dr = uW*uT*2.2; vec3 w = vec3(mod(p.x*90.0 + dr.x - uF.x, 90.0) - 45.0 + uF.x, uF.y + 0.3 + p.y*7.0 + sin(uT*0.7 + p.x*40.0)*0.5, mod(p.z*90.0 + dr.y - uF.z, 90.0) - 45.0 + uF.z);
+      vA = 0.35 + 0.65*fract(p.y*13.0); vec4 mv = viewMatrix*vec4(w,1.0); gl_Position = projectionMatrix*mv; gl_PointSize = min(5.0*uS, uS*(1.5 + 2.5*fract(p.x*7.0)) * 26.0 / -mv.z); }`,
+    fragmentShader: `uniform float uA; varying float vA; void main(){ float d = length(gl_PointCoord - 0.5); if(d > 0.5) discard; gl_FragColor = vec4(1.0, 0.95, 0.8, (1.0 - d*2.0) * 0.55 * vA * uA); }` });
+  const p = new THREE.Points(g, m); p.frustumCulled = false; scene.add(p); return m;
+})();
+
+// ---------- nabewerking ----------
+const Grade = {
+  uniforms: { tDiffuse: { value: null }, uNight: { value: 0 }, uWarm: { value: 0 }, uHurt: { value: 0 } },
+  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uNight, uWarm, uHurt; varying vec2 vUv;
+    void main(){ vec3 c = texture2D(tDiffuse, vUv).rgb; float l = dot(c, vec3(0.2126,0.7152,0.0722));
+      c = mix(vec3(l), c, mix(1.22, 0.95, uNight));
+      c *= mix(vec3(1.0), vec3(1.07, 1.0, 0.9), uWarm); c = mix(c, c*vec3(0.72, 0.86, 1.25), uNight*0.6);
+      c = mix(c, c*c*(3.0 - 2.0*clamp(c, 0.0, 1.0)), 0.0);
+      vec3 sh = vec3(0.98, 1.0, 1.05), hi = vec3(1.04, 1.0, 0.95); c *= mix(sh, hi, smoothstep(0.0, 0.8, l));
+      vec2 q = vUv - 0.5; float v = smoothstep(0.85, 0.25, length(q*vec2(1.0, 0.85))); c *= mix(0.62, 1.0, v);
+      c = mix(c, vec3(l)*vec3(1.2,0.7,0.6), uHurt*(1.0 - v));
+      gl_FragColor = vec4(c, 1.0); }`,
+};
+let composer, bloom, grade;
+function buildComposer() {
+  const w = canvas.clientWidth, h = canvas.clientHeight, pr = renderer.getPixelRatio();
+  const rt = new THREE.WebGLRenderTarget(w * pr, h * pr, { type: THREE.HalfFloatType, samples: Q.msaa });
+  composer = new EffectComposer(renderer, rt);
+  composer.addPass(new RenderPass(scene, camera));
+  if (Q.bloom) { bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.16, 0.7, 0.95); composer.addPass(bloom); }
+  grade = new ShaderPass(Grade); composer.addPass(grade);
+  composer.addPass(new OutputPass());
+}
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+  if (composer) { composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(w, h); }
+}
+window.addEventListener('resize', resize); resize(); buildComposer(); resize();
+
+// ---------- camera ----------
+const cam = { yaw: -0.9, pitch: 0.82, dist: 30, tdist: 30, tyaw: -0.9, tpitch: 0.82, x: W.spawn.x, y: 0, z: W.spawn.z };
+const focus = new THREE.Vector3();
+function updateCamera(dt, title) {
+  const p = G.player;
+  if (title) cam.tyaw += dt * 0.05;
+  cam.yaw = lerp(cam.yaw, cam.tyaw, 1 - Math.exp(-dt * 8)); cam.pitch = lerp(cam.pitch, cam.tpitch, 1 - Math.exp(-dt * 8)); cam.dist = lerp(cam.dist, cam.tdist, 1 - Math.exp(-dt * 6));
+  const la = 0.32, k = 1 - Math.exp(-dt * 5.5);
+  cam.x = lerp(cam.x, p.x + p.vx * la, k); cam.z = lerp(cam.z, p.z + p.vz * la, k); cam.y = lerp(cam.y, p.y + 0.8, k);
+  focus.set(cam.x, cam.y, cam.z);
+  const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
+  let sx = 0, sy = 0; if (G.shake > 0) { sx = (Math.random() - 0.5) * G.shake * 0.5; sy = (Math.random() - 0.5) * G.shake * 0.5; }
+  camera.position.set(cam.x + Math.cos(cam.yaw) * cp * cam.dist + sx, cam.y + sp * cam.dist + sy, cam.z + Math.sin(cam.yaw) * cp * cam.dist);
+  const gy = W.heightAt(camera.position.x, camera.position.z) + 1.5; if (camera.position.y < gy) camera.position.y = gy;
+  camera.lookAt(focus);
+}
+const _v = new THREE.Vector3();
+function project(x, y, z) { _v.set(x, y, z).project(camera); if (_v.z > 1 || Math.abs(_v.x) > 1.1 || Math.abs(_v.y) > 1.1) return null; return { x: (_v.x * 0.5 + 0.5) * window.innerWidth, y: (-_v.y * 0.5 + 0.5) * window.innerHeight }; }
+
+// ---------- invoer ----------
+const keys = {}, inp = { mx: 0, mz: 0, sprint: false, stalkToggle: false, leapPressed: false, actPressed: false, restToggle: false };
+let paused = false, photo = false, mouseMove = false, rdrag = false, mouse = { x: 0, y: 0 }, lastM = { x: 0, y: 0 };
+window.addEventListener('keydown', (e) => {
+  if (e.repeat) { if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault(); return; }
+  keys[e.code] = true;
+  if (!G.started) { if (e.code === 'Enter') start(); return; }
+  if (e.code === 'KeyC' || e.code === 'ControlLeft') inp.stalkToggle = true;
+  if (e.code === 'Space') { inp.leapPressed = true; e.preventDefault(); }
+  if (e.code === 'KeyE') inp.actPressed = true;
+  if (e.code === 'KeyZ') inp.restToggle = true;
+  if (e.code === 'KeyR' && !G.dead) { sfx.roar(); G.shake = 0.3; for (const q of G.prey) if (Math.hypot(q.x - G.player.x, q.z - G.player.z) < 90) q.alert = Math.min(1, q.alert + 0.7); }
+  if (e.code === 'KeyP' || e.code === 'Escape') { paused = !paused; $('pause').style.display = paused ? 'block' : 'none'; }
+  if (e.code === 'F8') { photo = !photo; $('hud').classList.toggle('hide', photo); e.preventDefault(); }
+  if (e.code === 'KeyM') { muted = !muted; setMute(muted); }
+  if (e.code.startsWith('Arrow')) e.preventDefault();
+});
+let muted = false;
+window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouseMove = false; rdrag = false; });
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+canvas.addEventListener('mousedown', (e) => { if (e.button === 0) mouseMove = true; if (e.button === 2 || e.button === 1) rdrag = true; lastM.x = e.clientX; lastM.y = e.clientY; });
+window.addEventListener('mouseup', (e) => { if (e.button === 0) mouseMove = false; if (e.button === 2 || e.button === 1) rdrag = false; });
+window.addEventListener('mousemove', (e) => {
+  mouse.x = e.clientX; mouse.y = e.clientY;
+  if (rdrag) { cam.tyaw += (e.clientX - lastM.x) * 0.006; cam.tpitch = clamp(cam.tpitch + (e.clientY - lastM.y) * 0.004, 0.5, 1.2); }
+  lastM.x = e.clientX; lastM.y = e.clientY;
+});
+canvas.addEventListener('wheel', (e) => { cam.tdist = clamp(cam.tdist * (e.deltaY > 0 ? 1.12 : 0.89), 12, 85); e.preventDefault(); }, { passive: false });
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+function groundUnderMouse() {
+  ndc.set((mouse.x / window.innerWidth) * 2 - 1, -(mouse.y / window.innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera);
+  const o = ray.ray.origin, d = ray.ray.direction; let t = 0;
+  for (let i = 0; i < 260; i++) { const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t, h = W.heightAt(x, z); if (y <= h) return { x, z }; t += Math.max(0.4, (y - h) * 0.6); }
+  return null;
+}
+function readInput(dt) {
+  let f = 0, s = 0;
+  if (keys.KeyW || keys.ArrowUp) f += 1; if (keys.KeyS || keys.ArrowDown) f -= 1; if (keys.KeyD) s += 1; if (keys.KeyA) s -= 1;
+  if (keys.ArrowLeft) cam.tyaw += dt * 1.6; if (keys.ArrowRight) cam.tyaw -= dt * 1.6;
+  // vooruit = van de camera af
+  const fx = -Math.cos(cam.yaw), fz = -Math.sin(cam.yaw), rx = -fz, rz = fx;
+  inp.mx = fx * f + rx * s; inp.mz = fz * f + rz * s;
+  if (mouseMove && !f && !s) { const g = groundUnderMouse(); if (g) { const dx = g.x - G.player.x, dz = g.z - G.player.z, d = Math.hypot(dx, dz); if (d > 0.8) { const k = Math.min(1, d / 3); inp.mx = dx / d * k; inp.mz = dz / d * k; } } }
+  inp.sprint = !!(keys.ShiftLeft || keys.ShiftRight);
+}
+
+// ---------- gebeurtenissen ----------
+function handleEvents() {
+  for (const e of G.events) {
+    if (e.type === 'kill') { banner('Prooi gevangen', e.text); sfx.hit(); }
+    else if (e.type === 'miss') { banner('', e.text, 2); sfx.miss(); }
+    else if (e.type === 'goal') { banner('Doel behaald', e.text, 2.6); sfx.goal(); }
+    else if (e.type === 'chapter') { setTimeout(() => { banner('Zwerver', e.text, 6); sfx.chapter(); }, 3000); }
+    else if (e.type === 'dawn') banner('Zonsopkomst', e.text, 3);
+    else if (e.type === 'leap') sfx.leap();
+    else if (e.type === 'splash' || e.type === 'drink') sfx.splash();
+    else if (e.type === 'spotted') sfx.spotted();
+    else if (e.type === 'tired') banner('', e.text, 1.5);
+    else if (e.type === 'dead') { $('overP').textContent = e.text; setTimeout(() => { $('over').style.display = 'flex'; }, 1800); }
+  }
+  G.events.length = 0;
+}
+function start() {
+  if (G.started) return; G.started = true; initAudio();
+  $('title').style.opacity = 0; setTimeout(() => { $('title').style.display = 'none'; }, 800); $('hud').classList.remove('hide');
+  cam.tyaw = cam.yaw; banner('Hoofdstuk 1', 'Zwerver', 4.5);
+}
+$('start').addEventListener('click', start);
+$('again').addEventListener('click', () => location.reload());
+document.querySelectorAll('#title .q a').forEach(a => { a.classList.toggle('on', a.dataset.q === QUAL); a.addEventListener('click', () => { localStorage.setItem('lion3d-q', a.dataset.q); location.search = '?q=' + a.dataset.q; }); });
+
+// ---------- hoofdlus ----------
+let fpsNow = 60; let last = performance.now(), T = 0, stepT = 0, fpsAcc = 0, fpsN = 0, lowT = 0;
+function frame(dt) {
+  readInput(dt);
+  const sdt = dt * (G.slow > 0 ? 0.3 : 1);
+  if (!paused) {
+    update(sdt, inp, cam);
+    inp.stalkToggle = inp.leapPressed = inp.actPressed = inp.restToggle = false;
+    T += sdt;
+    handleEvents();
+    // stof bij rennen
+    const p = G.player; stepT -= dt;
+    if (stepT <= 0) {
+      stepT = 0.07;
+      if (p.speed > 7 && !p.inWater) puff(p.x - Math.cos(p.h) * 0.8, p.y + 0.15, p.z - Math.sin(p.h) * 0.8, 0.9, 0.9);
+      if (p.inWater && p.speed > 1.5) puff(p.x, 0.1, p.z, 0.7, 0.5, 0xdfe8e8);
+      for (const q of G.prey) if (q.vis && q.speed > 8 && Math.random() < 0.35) puff(q.x, q.y + 0.15, q.z, 1.1, 1.1);
+    }
+    for (const d of dust) if (d.life > 0) { d.life -= sdt; const k = 1 - d.life / d.max; d.s.position.x += d.vx * sdt; d.s.position.y += d.vy * sdt; d.s.position.z += d.vz * sdt; d.s.scale.setScalar(d.size * (0.6 + k * 2.2)); d.s.material.opacity = (1 - k) * 0.38 * (0.25 + 0.75 * sky.dayF); if (d.life <= 0) d.s.visible = false; }
+  }
+  updateCamera(dt, !G.started);
+  sky.update(G.time, focus, cam.dist * 1.25 + 22);
+  renderer.toneMappingExposure = sky.exposure;
+  grass.U.uT.value = T; grass.U.uFocus.value.copy(focus); grass.U.uLion.value.set(G.player.x, G.player.y, G.player.z); grass.U.uWind.value.set(G.wind.x, G.wind.z);
+  flora.wind.value = T; flora.lionU.value.set(G.player.x, G.player.y + 0.8, G.player.z);
+  const wu = water.material.uniforms; wu.uT.value = T; wu.uSun.value.copy(sky.dir); wu.uSunC.value.copy(sky.sunCol).multiplyScalar(sky.sun.intensity * 0.5); wu.uSky.value.copy(scene.fog.color).lerp(sky.skyCol, 0.5).multiplyScalar(lerp(0.3, 1, sky.dayF)); wu.uFogC.value.copy(scene.fog.color); wu.uFogD.value = scene.fog.density; wu.uAmb.value = sky.amb;
+  const mu = motes.uniforms; mu.uF.value.copy(focus); mu.uT.value = T; mu.uW.value.set(G.wind.x, G.wind.z); mu.uA.value = 0.25 + 0.75 * sky.dayF; mu.uS.value = renderer.getPixelRatio();
+  grade.uniforms.uNight.value = 1 - sky.dayF; grade.uniforms.uWarm.value = sky.duskF; grade.uniforms.uHurt.value = G.player.health < 35 ? 0.5 - G.player.health / 70 : 0;
+  // geluid
+  ambience('savanne_dag', 0.5 * sky.dayF); ambience('savanne_nacht', 0.55 * (1 - sky.dayF));
+  if (!photo && G.started) { updateHud(dt, project); setWind((Math.atan2(G.wind.z, G.wind.x) - (cam.yaw + Math.PI)) * 180 / Math.PI + 90); }
+  composer.render();
+}
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  frame(dt);
+  // te traag? dan automatisch iets minder zwaar
+  fpsAcc += dt; fpsN++;
+  if (fpsAcc > 2) { const fps = fpsN / fpsAcc; fpsNow = fps; window.LION.fps = fps; fpsAcc = 0; fpsN = 0; if (fps < 28) lowT++; else lowT = 0; if (lowT >= 2 && renderer.getPixelRatio() > 0.8) { lowT = 0; renderer.setPixelRatio(Math.max(0.75, renderer.getPixelRatio() * 0.8)); grass.mesh.geometry.instanceCount = Math.max(20000, grass.mesh.geometry.instanceCount * 0.7 | 0); resize(); } }
+  requestAnimationFrame(loop);
+}
+window.LION = { G, W, cam, frame, update, start, inp, keys, sky, renderer, scene, camera, THREE, setPaused: (v) => { paused = v; } };
+frame(0.016);
+$('load').style.opacity = 0; setTimeout(() => $('load').remove(), 700);
+if (!qs.get('manual')) requestAnimationFrame((t) => { last = t; loop(t); });

@@ -1,0 +1,33 @@
+// ===== schermteksten (HUD) =====
+import { G, hourStr } from './game.js';
+const $ = (id) => document.getElementById(id);
+let bannerT = 0, lastGoals = '', marks = [];
+export function initHud() {
+  const m = $('marks'); for (let i = 0; i < 10; i++) { const d = document.createElement('div'); d.className = 'mark'; m.appendChild(d); marks.push(d); }
+}
+export function banner(small, big, dur = 3.2) { $('banner').children[0].textContent = small; $('banner').children[1].textContent = big; $('banner').style.opacity = 1; bannerT = dur; }
+function bar(id, v) { const e = $(id); e.querySelector('b').style.width = Math.max(0, Math.min(100, v)) + '%'; e.classList.toggle('low', v < 25); }
+export function updateHud(dt, project) {
+  const p = G.player;
+  bar('b-hp', p.health); bar('b-food', p.hunger); bar('b-water', p.thirst); bar('b-en', p.stamina);
+  $('time').textContent = hourStr(); $('dayN').textContent = (G.night ? 'Nacht' : 'Dag') + ' ' + G.day;
+  const gs = G.goals.map(g => g.done ? 1 : 0).join('');
+  if (gs !== lastGoals) { lastGoals = gs; $('goalL').innerHTML = G.goals.map(g => `<li class="${g.done ? 'done' : ''}">${g.text}</li>`).join(''); }
+  $('stanceTxt').textContent = p.act === 'rest' ? 'Rusten' : p.act === 'eat' ? 'Eten' : p.act === 'drink' ? 'Drinken' : p.stalk ? 'Sluipen' : p.speed > 7 ? 'Sprint' : p.tired ? 'Buiten adem' : 'Lopen';
+  const s = G.stealth, eb = $('eye').firstChild; eb.style.width = (s * 100) + '%'; eb.style.background = s >= 1 ? '#ff6b4a' : s > 0.38 ? '#f0a04a' : '#e8c27a';
+  $('stealthTxt').textContent = s >= 1 ? 'Ontdekt' : s > 0.38 ? 'Argwaan' : 'Onopgemerkt';
+  const h = $('hint'); if (G.hint) { h.style.display = 'block'; h.innerHTML = `<kbd>${G.hint[0]}</kbd>${G.hint[1]}`; } else h.style.display = 'none';
+  $('heat').style.display = G.heat > 0.3 ? 'block' : 'none'; $('heat').textContent = G.shade ? 'Middaghitte: je ligt in de schaduw' : 'Middaghitte: zoek schaduw';
+  $('hurt').style.boxShadow = `inset 0 0 180px 40px rgba(170,20,10,${p.health < 35 ? (0.5 - p.health / 70).toFixed(2) : 0})`;
+  if (bannerT > 0) { bannerT -= dt; if (bannerT <= 0) $('banner').style.opacity = 0; }
+  // tekens boven prooi die iets doorheeft
+  let n = 0;
+  for (const q of G.prey) {
+    if (n >= marks.length) break; if (!q.vis || q.state === 'down' || q.alert < 0.38) continue;
+    const pos = project(q.x, q.y + q.S.sh + 1.0, q.z); if (!pos) continue;
+    const m = marks[n++]; m.style.display = 'block'; m.style.left = pos.x + 'px'; m.style.top = pos.y + 'px';
+    const hot = q.state === 'flee'; m.textContent = hot ? '!' : '?'; m.classList.toggle('hot', hot); m.style.opacity = hot ? Math.max(0, 1 - (q.zig % 100) * 0.0) : 1;
+  }
+  for (; n < marks.length; n++) marks[n].style.display = 'none';
+}
+export function setWind(deg) { $('windA').setAttribute('transform', `rotate(${deg.toFixed(1)})`); }

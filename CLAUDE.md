@@ -60,3 +60,10 @@ Alles wordt met WebAudio gesynthetiseerd. Echte bestanden in `sounds/` vervangen
 - Vaardigheden: erfenis (erfgenaam erft 1 vaardigheid), upgrades naar niveau 2.
 - Geschenk zichtbaar maken (leeuwin sleept karkas naar de grens).
 - Echte geluiden voor koe, hond, klap, succes (commercieel bruikbaar).
+
+## Nieuwe 3D-versie (map `lion3d/`, sinds 11 dec 2026)
+Antonie wil Lion helemaal opnieuw, in echt 3D (maatstaf voor het beeld: Desperados III). De oude `lion.html` blijft staan tot hij zegt dat de nieuwe hem mag vervangen.
+- Techniek: three.js (WebGL), broncode in `lion3d/src/*.js`, gebundeld met esbuild naar `lion3d/game.js` (die wordt meegecommit, want online wordt direct uit GitHub geladen). Bouwen: `cd lion3d && npm i && npm run build`.
+- Modules: `world.js` (hoogtekaart, water, bodemkaarten, bomen/rotsen), `terrain.js` (bodem- en watershader), `grass.js` (wuivend gras), `flora.js` (acacia's, struiken, rotsen), `animals.js` (dieren uit vloeiende vormen + loopanimatie), `sky.js` (zon/maan/schaduw), `game.js` (leeuw, prooi, jacht, honger/dorst, doelen), `hud.js`, `audio.js` (gebruikt `sounds/`), `main.js` (camera, invoer, lus).
+- Testen: lokale server die `/` naar `lion3d/` en `/sounds/` naar `sounds/` stuurt; Playwright met `?manual=1` en dan `LION.start()`, `LION.frame(dt)` (met beeld) of `LION.update(dt, LION.inp, {x,z})` (alleen logica). Kwaliteit via `?q=low|med|high`.
+- Online testadres: Cloudflare Worker `lion3d` (leest branch `claude/project-thread-0kv49y`, map `lion3d/`).

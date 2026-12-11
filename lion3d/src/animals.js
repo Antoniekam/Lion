@@ -1,0 +1,301 @@
+// ===== dieren: lijven opgebouwd uit vloeiende vormen, met gewrichten en loopanimatie =====
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { rng, makeNoise, clamp, lerp, smooth, TAU } from './util.js';
+
+const nzA = makeNoise(4242);
+const lin = (v) => Math.pow(v, 2.2);
+function cr(p0, p1, p2, p3, t) { const t2 = t * t, t3 = t2 * t; return 0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3); }
+
+// Vloeiende buis door doorsneden [{x,y,w,h}] in het XY-vlak (w = halve breedte in Z, h = halve hoogte).
+// col(u, up, side) geeft [r,g,b]; u loopt langs de vorm, up = -1 (buik) .. 1 (rug).
+export function loft(secs, col, o = {}) {
+  const sub = o.sub || 5, RS = o.rs || 14, z0 = o.z || 0, shag = o.shag || 0;
+  const pts = [];
+  for (let i = 0; i < secs.length - 1; i++) {
+    const a = secs[Math.max(0, i - 1)], b = secs[i], c = secs[i + 1], d = secs[Math.min(secs.length - 1, i + 2)];
+    for (let s = 0; s < sub; s++) { const t = s / sub; pts.push({ x: cr(a.x, b.x, c.x, d.x, t), y: cr(a.y, b.y, c.y, d.y, t), w: Math.max(0.002, cr(a.w, b.w, c.w, d.w, t)), h: Math.max(0.002, cr(a.h, b.h, c.h, d.h, t)) }); }
+  }
+  pts.push({ ...secs[secs.length - 1] });
+  const M = pts.length, pos = [], nor = [], uv = [], cl = [], idx = [];
+  for (let i = 0; i < M; i++) {
+    const p = pts[i], a = pts[Math.max(0, i - 1)], b = pts[Math.min(M - 1, i + 1)];
+    let tx = b.x - a.x, ty = b.y - a.y; const l = Math.hypot(tx, ty) || 1; tx /= l; ty /= l;
+    const nx = -ty, ny = tx, u = i / (M - 1);
+    for (let j = 0; j <= RS; j++) {
+      const th = (j / RS) * TAU, c = Math.cos(th), s = Math.sin(th);
+      let w = p.w, h = p.h;
+      if (shag) { const k = 1 + shag * (nzA.fbm(u * 7 + c * 2.1, th * 2.2 + u * 3, 3) - 0.45) * 2; w *= k; h *= k; }
+      pos.push(p.x + nx * s * h, p.y + ny * s * h, z0 + c * w);
+      let ax = nx * s / h, ay = ny * s / h, az = c / w; const al = Math.hypot(ax, ay, az) || 1;
+      nor.push(ax / al, ay / al, az / al); uv.push(u, j / RS);
+      const k = col ? col(u, s, c) : [1, 1, 1]; cl.push(lin(k[0]), lin(k[1]), lin(k[2]));
+    }
+  }
+  const W = RS + 1;
+  for (let i = 0; i < M - 1; i++) for (let j = 0; j < RS; j++) { const a = i * W + j, b = a + W; idx.push(a, b, a + 1, a + 1, b, b + 1); }
+  // doppen
+  for (const e of [0, M - 1]) {
+    const p = pts[e], q = pts[e ? M - 2 : 1], k = col ? col(e ? 1 : 0, 0, 0) : [1, 1, 1], ci = pos.length / 3;
+    let tx = p.x - q.x, ty = p.y - q.y; const l = Math.hypot(tx, ty) || 1;
+    pos.push(p.x, p.y, z0); nor.push(tx / l, ty / l, 0); uv.push(e ? 1 : 0, 0.5); cl.push(lin(k[0]), lin(k[1]), lin(k[2]));
+    for (let j = 0; j < RS; j++) { const a = e * W + j; if (e) idx.push(a, a + 1, ci); else idx.push(a, ci, a + 1); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(cl, 3));
+  g.setIndex(idx);
+  return g;
+}
+function blob(x, y, z, sx, sy, sz, c, seg = 10) {
+  const g = new THREE.SphereGeometry(1, seg, Math.max(6, seg - 2)); g.scale(sx, sy, sz); g.translate(x, y, z);
+  const n = g.attributes.position.count, cl = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { cl[i * 3] = lin(c[0]); cl[i * 3 + 1] = lin(c[1]); cl[i * 3 + 2] = lin(c[2]); }
+  g.setAttribute('color', new THREE.BufferAttribute(cl, 3));
+  return g;
+}
+function cone(x, y, z, r, h, c, rx = 0, rz = 0, seg = 7) {
+  const g = new THREE.ConeGeometry(r, h, seg); g.translate(0, h / 2, 0); g.rotateX(rx); g.rotateZ(rz); g.translate(x, y, z);
+  const n = g.attributes.position.count, cl = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { cl[i * 3] = lin(c[0]); cl[i * 3 + 1] = lin(c[1]); cl[i * 3 + 2] = lin(c[2]); }
+  g.setAttribute('color', new THREE.BufferAttribute(cl, 3));
+  return g;
+}
+const mix3 = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+const mulc = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
+
+// ---------- vachtpatronen ----------
+function stripeTexture() {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 256;
+  const g = c.getContext('2d'), n = makeNoise(8);
+  g.fillStyle = '#efe9dc'; g.fillRect(0, 0, 512, 256);
+  g.fillStyle = '#1d1a18';
+  for (let i = 0; i < 26; i++) {
+    const x0 = (i + 0.5) / 26 * 512, w = 6.5 + n.n2(i * 3.1, 1) * 4;
+    g.beginPath();
+    for (let y = 0; y <= 256; y += 8) g.lineTo(x0 + (n.fbm(i * 2.7, y / 50, 2) - 0.5) * 22 - w / 2, y);
+    for (let y = 256; y >= 0; y -= 8) g.lineTo(x0 + (n.fbm(i * 2.7, y / 50, 2) - 0.5) * 22 + w / 2 * (0.7 + 0.5 * Math.sin(y / 256 * Math.PI)), y);
+    g.fill();
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
+  return t;
+}
+let _stripe = null;
+const mats = {};
+function matFor(key, o) {
+  if (!mats[key]) mats[key] = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0, ...o });
+  return mats[key];
+}
+
+// ---------- soorten ----------
+const TAWNY = [0.76, 0.61, 0.41], CREAM = [0.93, 0.86, 0.72], DARK = [0.16, 0.11, 0.08];
+export const SPECIES = {
+  leeuw: {
+    name: 'Leeuw', L: 1.25, sh: 1.12, hp: 1.06, chestW: 0.27, chestH: 0.33, bellyW: 0.25, bellyH: 0.26, hipW: 0.25, hipH: 0.27,
+    neckLen: 0.34, neckAng: 0.42, neckR0: 0.2, neckR1: 0.165, legF: [0.115, 0.075, 0.06], legH: [0.16, 0.085, 0.058], paw: 0.095,
+    tail: 0.95, tuft: 0.07, base: TAWNY, belly: CREAM, dark: DARK, head: 'kat', mane: true, walk: 1.5, run: 13.5, stride: [1.25, 3.6],
+  },
+  leeuwin: {
+    name: 'Leeuwin', L: 1.12, sh: 0.98, hp: 0.94, chestW: 0.225, chestH: 0.27, bellyW: 0.215, bellyH: 0.225, hipW: 0.22, hipH: 0.235,
+    neckLen: 0.33, neckAng: 0.4, neckR0: 0.165, neckR1: 0.14, legF: [0.095, 0.064, 0.052], legH: [0.135, 0.072, 0.05], paw: 0.08,
+    tail: 0.85, tuft: 0.055, base: [0.79, 0.65, 0.45], belly: CREAM, dark: DARK, head: 'kat', walk: 1.5, run: 14.5, stride: [1.15, 3.4],
+  },
+  zebra: {
+    name: 'Zebra', L: 1.2, sh: 1.3, hp: 1.32, chestW: 0.26, chestH: 0.34, bellyW: 0.30, bellyH: 0.33, hipW: 0.28, hipH: 0.31,
+    neckLen: 0.62, neckAng: 0.85, neckR0: 0.2, neckR1: 0.13, legF: [0.1, 0.055, 0.04], legH: [0.15, 0.062, 0.042], paw: 0.055, hoof: true,
+    tail: 0.7, tuft: 0.06, base: [1, 1, 1], belly: [1, 1, 1], dark: [0.1, 0.09, 0.08], head: 'paard', stripes: true, crest: [0.12, 0.1, 0.09], walk: 1.3, run: 15.5, stride: [1.3, 3.8],
+  },
+  gnoe: {
+    name: 'Gnoe', L: 1.2, sh: 1.34, hp: 1.16, chestW: 0.27, chestH: 0.4, bellyW: 0.26, bellyH: 0.3, hipW: 0.23, hipH: 0.27,
+    neckLen: 0.5, neckAng: 0.3, neckR0: 0.22, neckR1: 0.15, legF: [0.095, 0.05, 0.038], legH: [0.13, 0.055, 0.038], paw: 0.052, hoof: true,
+    tail: 0.85, tuft: 0.07, base: [0.36, 0.33, 0.31], belly: [0.30, 0.27, 0.25], dark: [0.09, 0.08, 0.075], head: 'gnoe', crest: [0.08, 0.07, 0.065], walk: 1.3, run: 16.5, stride: [1.3, 3.9],
+  },
+  gazelle: {
+    name: 'Gazelle', L: 0.72, sh: 0.72, hp: 0.76, chestW: 0.13, chestH: 0.18, bellyW: 0.135, bellyH: 0.17, hipW: 0.135, hipH: 0.165,
+    neckLen: 0.34, neckAng: 1.0, neckR0: 0.085, neckR1: 0.058, legF: [0.05, 0.026, 0.018], legH: [0.075, 0.03, 0.019], paw: 0.026, hoof: true,
+    tail: 0.2, tuft: 0.025, base: [0.80, 0.56, 0.32], belly: [0.97, 0.95, 0.9], dark: [0.12, 0.09, 0.07], head: 'gazelle', band: true, walk: 1.2, run: 19.5, stride: [0.8, 2.9],
+  },
+};
+
+export function makeAnimal(kind, seed = 1) {
+  const S = SPECIES[kind], r = rng(seed * 7919 + 13);
+  const tone = 0.93 + r() * 0.14;
+  const base = mulc(S.base, tone), belly = S.belly, dark = S.dark;
+  if (S.stripes && !_stripe) _stripe = stripeTexture();
+  const mat = S.stripes ? matFor('zebra', { map: _stripe }) : matFor('plain', {});
+  const plain = matFor('plain', {});
+  const fur = (u, up) => {
+    if (S.band) { if (up < -0.5) return belly; if (up < -0.2) return dark; return mix3(base, mulc(base, 0.86), clamp(up, 0, 1)); }
+    if (S.stripes) return up < -0.75 ? [0.96, 0.94, 0.9] : [1, 1, 1];
+    return up < 0 ? mix3(base, belly, smooth(-up * 1.5 - 0.3)) : mix3(base, mulc(base, 0.84), up);
+  };
+  const legCol = (u, up) => (S.hoof && u > 0.9) ? dark : (S.stripes ? [1, 1, 1] : S.band ? mix3(base, belly, 0.25) : S.kindDarkLegs ? dark : mix3(base, belly, 0.15 + u * 0.2));
+  const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
+  const hipX = -S.L / 2, shX = S.L / 2, topH = S.hp + 0.03, topS = S.sh + 0.06;
+  const hipC = topH - S.hipH, shC = topS - S.chestH, midC = lerp(topH, topS, 0.5) - 0.02 - S.bellyH;
+  const add = (parent, geo, m = mat) => { const me = new THREE.Mesh(geo, m); me.castShadow = true; me.receiveShadow = true; parent.add(me); return me; };
+  // romp
+  add(body, loft([
+    { x: hipX - S.hipW * 1.15, y: hipC + S.hipH * 0.25, w: 0.03, h: 0.04 },
+    { x: hipX - S.hipW * 0.75, y: hipC + S.hipH * 0.08, w: S.hipW * 0.72, h: S.hipH * 0.78 },
+    { x: hipX + 0.02, y: hipC, w: S.hipW, h: S.hipH },
+    { x: 0, y: midC, w: S.bellyW, h: S.bellyH },
+    { x: shX - 0.12, y: shC, w: S.chestW, h: S.chestH },
+    { x: shX + S.chestW * 0.55, y: shC + S.chestH * 0.12, w: S.chestW * 0.84, h: S.chestH * 0.84 },
+    { x: shX + S.chestW * 1.05, y: shC + S.chestH * 0.3, w: S.neckR0 * 0.9, h: S.neckR0 * 0.95 },
+    { x: shX + S.chestW * 1.25, y: shC + S.chestH * 0.36, w: 0.03, h: 0.03 },
+  ], fur, { rs: 16 }));
+  // nek + kop
+  const neck = new THREE.Group(); neck.position.set(shX + S.chestW * 0.55, shC + S.chestH * 0.3, 0); body.add(neck);
+  const nl = S.neckLen;
+  add(neck, loft([{ x: -0.16, y: -0.03, w: S.neckR0 * 0.9, h: S.neckR0 }, { x: 0, y: 0, w: S.neckR0, h: S.neckR0 * 1.08 }, { x: nl * 0.6, y: 0.01, w: lerp(S.neckR0, S.neckR1, 0.65), h: lerp(S.neckR0, S.neckR1, 0.6) }, { x: nl + 0.04, y: 0, w: S.neckR1, h: S.neckR1 }], fur, { rs: 12 }));
+  const head = new THREE.Group(); head.position.set(nl, 0, 0); neck.add(head);
+  const earL = new THREE.Group(), earR = new THREE.Group();
+  const extra = [];   // losse onderdelen zonder patroon
+  let jawY = -0.05, headLen = 0.4;
+  if (S.head === 'kat') {
+    const k = S.neckR1 / 0.165, face = mix3(base, belly, 0.25);
+    add(head, loft([{ x: -0.13 * k, y: 0, w: 0.12 * k, h: 0.13 * k }, { x: 0.0, y: 0.025 * k, w: 0.172 * k, h: 0.168 * k }, { x: 0.15 * k, y: 0.01 * k, w: 0.15 * k, h: 0.135 * k }, { x: 0.25 * k, y: -0.035 * k, w: 0.1 * k, h: 0.09 * k }, { x: 0.36 * k, y: -0.05 * k, w: 0.088 * k, h: 0.078 * k }, { x: 0.405 * k, y: -0.055 * k, w: 0.05 * k, h: 0.045 * k }],
+      (u, up) => (u > 0.62 ? (up < -0.1 ? [0.96, 0.92, 0.84] : mix3(face, belly, 0.3)) : (up < -0.3 ? belly : base)), { rs: 12 }), plain);
+    extra.push(blob(0.4 * k, -0.025 * k, 0, 0.03 * k, 0.026 * k, 0.045 * k, [0.12, 0.07, 0.06], 6));
+    for (const s of [-1, 1]) {
+      extra.push(blob(0.175 * k, 0.07 * k, s * 0.092 * k, 0.022 * k, 0.02 * k, 0.018 * k, [0.1, 0.07, 0.03], 6));
+      const e = s < 0 ? earL : earR; e.position.set(-0.01 * k, 0.15 * k, s * 0.125 * k);
+      add(e, mergeGeometries([blob(0, 0.03 * k, 0, 0.03 * k, 0.055 * k, 0.05 * k, mulc(base, 0.95), 6), blob(0.012 * k, 0.03 * k, 0, 0.02 * k, 0.04 * k, 0.035 * k, [0.25, 0.17, 0.12], 6)]), plain);
+      head.add(e);
+    }
+    headLen = 0.4 * k; jawY = -0.1 * k;
+    if (S.mane) {
+      const m1 = [0.62, 0.40, 0.17], m2 = [0.27, 0.16, 0.08];
+      const mc = (u, up) => mix3(m1, m2, clamp(0.05 + (1 - u) * 0.6 + (up < 0 ? -up * 0.55 : 0) + (nzA.n2(u * 14, up * 6) - 0.5) * 0.7, 0, 1));
+      add(neck, loft([{ x: -0.42, y: -0.16, w: 0.2, h: 0.22 }, { x: -0.26, y: -0.14, w: 0.33, h: 0.4 }, { x: 0.0, y: -0.07, w: 0.37, h: 0.44 }, { x: nl * 0.75, y: 0.0, w: 0.35, h: 0.38 }, { x: nl + 0.03, y: 0.03, w: 0.25, h: 0.28 }, { x: nl + 0.09, y: 0.03, w: 0.1, h: 0.12 }], mc, { rs: 22, shag: 0.2, sub: 7 }), plain);
+      add(head, loft([{ x: -0.12, y: 0.0, w: 0.22, h: 0.24 }, { x: -0.03, y: 0.0, w: 0.3, h: 0.33 }, { x: 0.06, y: -0.02, w: 0.245, h: 0.27 }, { x: 0.1, y: -0.02, w: 0.16, h: 0.17 }], (u, up) => mix3(m1, [0.74, 0.52, 0.25], clamp(u * 0.9 + (up > 0 ? 0.2 : 0) + (nzA.n2(u * 11, up * 7) - 0.5) * 0.5, 0, 1)), { rs: 22, shag: 0.2, sub: 6 }), plain);
+    }
+  } else {
+    // hoefdier: lange kop die schuin omlaag wijst
+    const g = S.head === 'gazelle', w = S.head === 'gnoe', k = g ? 0.5 : 1, hl = (w ? 0.5 : 0.46) * k;
+    const hg = new THREE.Group(); hg.rotation.z = g ? -1.15 : w ? -1.0 : -0.95; head.add(hg);
+    const hc = (u, up) => S.stripes ? [1, 1, 1] : w ? dark : (u > 0.8 ? mulc(dark, 2) : (up < -0.4 ? belly : base));
+    add(hg, loft([{ x: -0.1 * k, y: 0.01, w: 0.09 * k, h: 0.1 * k }, { x: 0.02 * k, y: 0.0, w: 0.115 * k, h: 0.13 * k }, { x: hl * 0.55, y: -0.01 * k, w: 0.085 * k, h: 0.095 * k }, { x: hl * 0.92, y: -0.015 * k, w: (w ? 0.09 : 0.07) * k, h: 0.07 * k }, { x: hl, y: -0.015 * k, w: 0.04 * k, h: 0.04 * k }], hc, { rs: 10 }), S.stripes ? mat : plain);
+    if (S.stripes) extra.push(blob(hl * 0.97, -0.015, 0, 0.05, 0.062, 0.062, dark, 7));
+    for (const s of [-1, 1]) {
+      extra.push(blob(0.1 * k, 0.07 * k, s * 0.1 * k, 0.022 * k + 0.004, 0.022 * k + 0.004, 0.016 * k + 0.004, [0.05, 0.04, 0.03], 6));
+      const e = s < 0 ? earL : earR; e.position.set(-0.04 * k, 0.1 * k, s * 0.09 * k); e.rotation.x = s * 0.6; e.rotation.z = 0.5;
+      add(e, cone(0, 0, 0, 0.045 * k + 0.008, (g ? 0.2 : 0.17) * k + 0.03, S.stripes ? [0.9, 0.88, 0.84] : w ? dark : base, 0, 0, 6), plain);
+      hg.add(e);
+      if (g) for (let i = 0; i < 4; i++) extra.push(cone(-0.07 - i * 0.012, 0.07 + i * 0.062, s * (0.03 + i * 0.004), 0.013 - i * 0.002, 0.075, [0.1, 0.08, 0.07], 0, 0.55 - i * 0.12, 5));
+      if (w) {
+        const hpts = [new THREE.Vector3(-0.05, 0.1, s * 0.05), new THREE.Vector3(-0.06, 0.1, s * 0.2), new THREE.Vector3(-0.03, 0.17, s * 0.27), new THREE.Vector3(0.02, 0.26, s * 0.2)];
+        const tg = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(hpts), 8, 0.03, 6, false), n = tg.attributes.position.count, cl = new Float32Array(n * 3).fill(0.12);
+        tg.setAttribute('color', new THREE.BufferAttribute(cl, 3)); extra.push(tg);
+      }
+    }
+    if (extra.length) { const eg = mergeGeometries(extra.map(e => { const q = e.index ? e.toNonIndexed() : e; return q; })); eg.rotateZ(hg.rotation.z); extra.length = 0; extra.push(eg); }
+    if (w) add(neck, loft([{ x: 0.0, y: -0.2, w: 0.05, h: 0.1 }, { x: nl * 0.5, y: -0.22, w: 0.07, h: 0.16 }, { x: nl, y: -0.2, w: 0.05, h: 0.13 }, { x: nl + 0.08, y: -0.25, w: 0.02, h: 0.05 }], () => [0.72, 0.68, 0.6], { rs: 8, shag: 0.2 }), plain);
+    if (S.crest) add(neck, loft([{ x: -0.3, y: S.neckR0 * 0.9, w: 0.028, h: 0.05 }, { x: 0, y: S.neckR0 * 1.05, w: 0.035, h: 0.1 }, { x: nl * 0.6, y: S.neckR1 * 1.15, w: 0.035, h: 0.11 }, { x: nl + 0.03, y: S.neckR1 * 1.0, w: 0.03, h: 0.08 }, { x: nl + 0.1, y: S.neckR1 * 0.6, w: 0.015, h: 0.03 }], () => S.crest, { rs: 6 }), plain);
+    headLen = hl; jawY = -hl * 0.8;
+  }
+  if (extra.length) add(head, mergeGeometries(extra.map(e => e.index ? e.toNonIndexed() : e)), plain);
+  // poten
+  const legs = [];
+  const mkLeg = (front, side) => {
+    const R = front ? S.legF : S.legH, px = front ? shX - 0.06 : hipX + 0.04, py = front ? shC - S.chestH * 0.25 : hipC - S.hipH * 0.15, pz = side * (front ? S.chestW * 0.6 : S.hipW * 0.62);
+    const hip = new THREE.Group(); hip.position.set(px, py, pz); body.add(hip);
+    const knee = new THREE.Group(); hip.add(knee);
+    const span = py - S.paw * 0.55; let a, b, rest, krest;
+    if (front) {
+      a = span * 0.5; b = span * 0.5; rest = 0.0; krest = 0;
+      add(hip, loft([{ x: 0, y: 0.1, w: R[0] * 0.8, h: R[0] }, { x: 0, y: -0.02, w: R[0], h: R[0] * 1.15 }, { x: 0, y: -a * 0.7, w: R[1] * 1.1, h: R[1] * 1.25 }, { x: 0, y: -a - 0.02, w: R[1], h: R[1] }].map(p => ({ x: -p.y, y: p.x, w: p.w, h: p.h })), legCol, { rs: 8, sub: 3 })).rotation.z = -Math.PI / 2;
+      knee.position.set(0, -a, 0);
+      add(knee, loft([{ y: 0.03, w: R[1], h: R[1] }, { y: -b * 0.5, w: R[2], h: R[2] * 1.1 }, { y: -b + 0.02, w: R[2], h: R[2] }].map(p => ({ x: -p.y, y: 0, w: p.w, h: p.h })), (u, up) => legCol(0.5 + u * 0.5, up), { rs: 8, sub: 3 })).rotation.z = -Math.PI / 2;
+    } else {
+      const c = span * 0.34; a = span * 0.4; b = (span - c - a * Math.cos(0.5)) / Math.cos(0.55); rest = 0.5; krest = -1.05;
+      add(hip, loft([{ y: 0.12, w: R[0] * 0.7, h: R[0] * 0.9 }, { y: -0.02, w: R[0], h: R[0] * 1.35 }, { y: -a * 0.65, w: R[1] * 1.25, h: R[1] * 1.6 }, { y: -a - 0.02, w: R[1], h: R[1] * 1.1 }].map(p => ({ x: -p.y, y: 0, w: p.w, h: p.h })), legCol, { rs: 8, sub: 3 })).rotation.z = -Math.PI / 2;
+      knee.position.set(0, -a, 0);
+      // scheen + middenvoet (knik naar voren)
+      const ex = Math.sin(0.55) * c, ey = -b - Math.cos(0.55) * c;
+      add(knee, loft([{ x: 0, y: 0.03, w: R[1], h: R[1] }, { x: 0, y: -b * 0.6, w: R[2] * 1.05, h: R[2] * 1.2 }, { x: 0.01, y: -b, w: R[2], h: R[2] * 1.1 }, { x: ex * 0.6, y: lerp(-b, ey, 0.6), w: R[2] * 0.92, h: R[2] * 0.95 }, { x: ex, y: ey, w: R[2] * 0.95, h: R[2] }].map(p => ({ x: -p.y, y: p.x, w: p.w, h: p.h })), (u, up) => legCol(0.4 + u * 0.6, up), { rs: 8, sub: 3 })).rotation.z = -Math.PI / 2;
+      b = { len: b, ex, ey };
+    }
+    const fx = front ? 0 : b.ex, fy = front ? -b : b.ey;
+    const pawG = S.hoof ? blob(fx + 0.01, fy - S.paw * 0.1, 0, S.paw * 0.95, S.paw * 0.75, S.paw * 0.85, dark, 6)
+      : blob(fx + S.paw * 0.45, fy - S.paw * 0.05, 0, S.paw * 1.3, S.paw * 0.62, S.paw * 1.02, mix3(base, belly, 0.3), 8);
+    add(knee, pawG, plain);
+    const L = { hip, knee, front, side, rest, krest, len: span };
+    hip.rotation.z = rest; knee.rotation.z = krest; legs.push(L); return L;
+  };
+  mkLeg(true, -1); mkLeg(true, 1); mkLeg(false, -1); mkLeg(false, 1);
+  // staart
+  const tail = new THREE.Group(); tail.position.set(hipX - S.hipW * 0.95, hipC + S.hipH * 0.35, 0); body.add(tail);
+  const tl = S.tail, tr = S.tuft;
+  const tailCol = (u) => (u > 0.8 ? dark : (S.stripes ? [0.9, 0.9, 0.88] : S.crest ? S.crest : base));
+  add(tail, loft([{ x: 0.05, y: 0.02, w: tr * 0.75, h: tr * 0.75 }, { x: -tl * 0.18, y: -tl * 0.12, w: tr * 0.6, h: tr * 0.6 }, { x: -tl * 0.3, y: -tl * 0.5, w: tr * 0.45, h: tr * 0.45 }, { x: -tl * 0.33, y: -tl * 0.82, w: tr * 0.42, h: tr * 0.42 }, { x: -tl * 0.3, y: -tl * 0.92, w: tr * 1.0, h: tr * 1.0 }, { x: -tl * 0.27, y: -tl * 1.02, w: tr * 0.3, h: tr * 0.3 }], tailCol, { rs: 6, sub: 4 }), plain);
+
+  const A = { kind, S, root, body, neck, head, earL, earR, legs, tail, phase: r(), crouch: 0, lie: 0, side: 0, headPitch: 0, headYaw: 0, runF: 0, t: r() * 10, jawY, headLen, pounce: 0 };
+  A.neckRest = S.neckAng; neck.rotation.z = S.neckAng; head.rotation.z = -S.neckAng * 0.75;
+  return A;
+}
+
+// Zet de houding. st: {speed, mode: 'idle'|'move'|'stalk'|'rest'|'eat'|'drink'|'dead'|'alert', lookYaw}
+export function animate(A, dt, st) {
+  const S = A.S, sp = st.speed || 0;
+  A.t += dt;
+  const k = 1 - Math.exp(-dt * 7);
+  const mode = st.mode;
+  const tc = mode === 'stalk' ? 1 : 0, tl = mode === 'rest' ? 1 : 0, ts = mode === 'dead' ? 1 : 0;
+  A.crouch = lerp(A.crouch, tc, k); A.lie = lerp(A.lie, tl, 1 - Math.exp(-dt * 3)); A.side = lerp(A.side, ts, 1 - Math.exp(-dt * 5));
+  const runF = smooth((sp - S.walk * 1.6) / (S.run * 0.45)); A.runF = lerp(A.runF, runF, k);
+  const stride = lerp(S.stride[0], S.stride[1], A.runF) * (1 - 0.25 * A.crouch);
+  A.phase = (A.phase + (sp / stride) * dt) % 1;
+  const moving = clamp(sp / (S.walk * 0.6), 0, 1), rf = A.runF;
+  const amp = lerp(0.36, 0.72, rf) * moving * (1 - 0.2 * A.crouch);
+  const lieK = smooth(A.lie), sideK = smooth(A.side);
+  const P = A.phase, legLen = A.legs[0].len;
+  // potenvolgorde: stap = LA, LV, RA, RV; galop = achter samen, voor samen
+  const offs = (L) => {
+    const w = L.front ? (L.side < 0 ? 0.25 : 0.75) : (L.side < 0 ? 0 : 0.5);
+    const g = L.front ? (L.side < 0 ? 0.5 : 0.62) : (L.side < 0 ? 0 : 0.1);
+    return lerp(w, g, rf);
+  };
+  for (const L of A.legs) {
+    const p = (P + offs(L)) % 1, duty = lerp(0.62, 0.42, rf);
+    let sw, lift = 0;
+    if (p < duty) sw = 1 - 2 * (p / duty); else { const s = (p - duty) / (1 - duty); sw = -Math.cos(Math.PI * s); lift = Math.sin(Math.PI * s); }
+    let hip = L.rest + sw * amp, knee = L.krest - lift * lerp(0.7, 1.25, rf) * moving;
+    if (L.front) { hip += lift * 0.25 * moving; }
+    // sluipen: door de poten zakken
+    hip += A.crouch * (L.front ? 0.55 : 0.4); knee -= A.crouch * (L.front ? 1.0 : 0.5);
+    // liggen
+    if (lieK > 0.001) { hip = lerp(hip, L.front ? 1.38 : 1.25, lieK); knee = lerp(knee, L.front ? -0.15 : -2.2, lieK); }
+    if (sideK > 0.001) { hip = lerp(hip, L.front ? 0.5 : 0.2, sideK); knee = lerp(knee, L.front ? -0.4 : -0.8, sideK); }
+    L.hip.rotation.z = hip; L.knee.rotation.z = knee;
+    if (A.pounce > 0) { L.hip.rotation.z = L.front ? 1.1 : -0.7; L.knee.rotation.z = L.front ? -0.3 : -0.3; }
+  }
+  // lijf
+  const bob = moving * (lerp(0.012, 0.07, rf) * Math.abs(Math.sin(P * TAU * (rf > 0.5 ? 1 : 2))));
+  const breathe = Math.sin(A.t * 1.6) * 0.006;
+  const lieDrop = legLen - Math.min(S.bellyH, S.chestH) * 0.9;
+  A.body.position.y = bob + breathe - A.crouch * legLen * 0.3 - lieK * lieDrop * 0.86 - sideK * (S.hp - S.hipW * 0.9);
+  A.body.rotation.z = moving * rf * Math.sin(P * TAU + 0.6) * 0.085 + (A.pounce > 0 ? 0.25 : 0);
+  A.body.rotation.x = sideK * 1.45;
+  // nek en kop
+  let hp = 0;
+  if (mode === 'eat' || mode === 'drink') hp = 1; else if (mode === 'stalk') hp = 0.38; else if (mode === 'rest') hp = 0.12; else if (mode === 'dead') hp = 0.5; else if (mode === 'graze') hp = 1;
+  A.headPitch = lerp(A.headPitch, hp, 1 - Math.exp(-dt * 4));
+  const hoof = !!S.hoof;
+  const low = hoof ? -1.15 : -0.75;   // nekhoek met kop bij de grond
+  const nod = (mode === 'eat' ? Math.sin(A.t * 6) * 0.06 : 0) + moving * Math.sin(P * TAU * 2) * 0.03 * (1 - rf);
+  const nr = lerp(A.neckRest - rf * (hoof ? 0.35 : 0.2), low, A.headPitch) + nod;
+  A.neck.rotation.z = nr;
+  A.head.rotation.z = -nr * (hoof ? 0.55 : 0.8) - A.headPitch * (hoof ? 0.15 : 0.25);
+  A.headYaw = lerp(A.headYaw, clamp(st.lookYaw || 0, -1.1, 1.1), 1 - Math.exp(-dt * 5));
+  A.neck.rotation.y = A.headYaw * 0.55; A.head.rotation.y = A.headYaw * 0.45;
+  // staart en oren
+  const tw = Math.sin(A.t * 1.3) * 0.25 + Math.sin(A.t * 3.7) * 0.08;
+  A.tail.rotation.y = tw * (1 - sideK); A.tail.rotation.z = rf * 0.9 + A.crouch * 0.35 - lieK * 0.3 + (mode === 'alert' ? 0.4 : 0);
+  const ef = Math.max(0, Math.sin(A.t * 0.9 + 2) - 0.93) * 6;
+  A.earL.rotation.y = ef; A.earR.rotation.y = -ef * 0.7;
+  if (A.pounce > 0) A.pounce -= dt;
+}

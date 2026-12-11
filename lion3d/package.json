@@ -1,0 +1,10 @@
+{
+  "name": "lion3d",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/main.js --bundle --minify --format=esm --outfile=game.js",
+    "dev": "esbuild src/main.js --bundle --format=esm --outfile=game.js --sourcemap=inline"
+  },
+  "devDependencies": { "esbuild": "^0.24.0", "three": "0.187.0" }
+}

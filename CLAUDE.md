@@ -1,0 +1,44 @@
+# Lion – leeuwenspel (savanne-simulatie)
+
+Spel van Antonie, gebouwd met Claude. Alles staat in **één bestand: `lion.html`** (canvas + JavaScript, ±4200 regels, geen build, geen libraries). Openen = dubbelklikken in de browser.
+
+## Werkwijze (wensen van Antonie)
+- Antwoord **in het Nederlands, kort en informatief** (veel info in weinig tekst; lezen kost hem tijd).
+- **Alles goed testen** voor je oplevert: syntax, gedrag (simulatie) én schermen (screenshots op 1440×900 en 1280×720; teksten mogen niet over elkaar vallen).
+- Bij ideeën/sparren: eerst kort voorstel met opties, dan bouwen. "Allemaal+" = alles bouwen plus logische extra's.
+- Na een wijziging: kort zeggen wat er veranderd is + wat getest is. Geen lange opsommingen.
+
+## Testen
+- Syntax: script uit de HTML halen en `node --check` draaien:
+  `python3 -c "import re;s=open('lion.html').read();open('/tmp/x.js','w').write('\n'.join(re.findall(r'<script>(.*?)</script>',s,re.S)))" && node --check /tmp/x.js`
+- Gedrag/UI: Playwright (Chromium) met `page.evaluate(...)`: start met twee keer `Enter`, daarna `update(1/30)` in een lus om tijd te simuleren. Handig: `heroTakeover(T,false)` (eigen troep krijgen), `CHOICE=null; perkQ.length=0` (popups weg), `auto=true` (autopiloot), screenshot van `holOpen=true; holTab=n`, `bigMap=true`, `helpOpen=true`.
+- Let op: `const` op topniveau die in een top-level array/object gebruikt wordt, moet vóór dat gebruik gedeclareerd zijn (anders TDZ-fout en start het spel niet).
+- Patchen: liefst kleine gerichte vervangingen met een check dat de oude tekst precies 1× voorkomt.
+- Maak vóór grote wijzigingen een kopie (`lion_vNN.bak`).
+
+## Opbouw van lion.html (secties staan als `// ===== naam =====`)
+basis · wereld · concurrenten (luipaard, jachtluipaard, wilde honden) · water & dorst · rivier · spelstatus · invoer · beweging leeuwen · automatische piloot (ook het brein van rivaliserende troepen: `autoControl`) · prooi (`updatePrey`) · gevaarlijke dieren · ervaring/rangen/littekens · perks · hulpscherm · banners · jachtscore · dagdoelen · prestaties · gedenklijst/stamboom/dynastie · gebieden (wildstand, claims) · dynastie (koningin, zonen, bastaarden, loyaliteit, missies) · diplomatie · beleid/risico/conditie · band met je leeuw (verhaal, momenten, afscheid) · koningschap · taken & hol · groepsjacht · wind · seizoenen & grote trek · nemesis · held/levels/opvolging · gevecht-lock · tutorial · duel oefenen · duel · dag/nacht · geluid · `update()` · tekenen · HUD · opslaan/laden · dorp/mensen/vee · hyena- en hondenholen · alarm dorst/honger · verdedig het hol · zoomstanden · lus.
+
+## Kernbegrippen
+- Wereld `WORLD=7200`, `DAY=240` s; jaar = 6 dagen (3 regen, 3 droog, soms strenge droogte `SEVERE`).
+- Teams: `PT` = jouw troep, `pride` = jouw leeuwen, `HERO` = jouw koning, `teams` = alle troepen, `CATS` = alle leeuwen. 8 rivaliserende troepen met persoonlijkheid (`PERS`).
+- Gebieden: `REG` (24 regio's met wildstand `game`, claims `c`, eigenaar `own`; dorpsgebied `village`).
+- Beleid: `PT.pol` (risico, jagen, vlees delen, terugtrekken, uitbreiden, stropen, vee, houding per troep…); NPC's via `NPC_POL` per persoonlijkheid.
+- Diplomatie: verdragen `TRE`, geheugen `MEM`, reputatie `REP` (vertrouwen/ontzag), troepen onderling `NREL`/`NWAR`, kennis `KNOW`.
+- Dorp: `VIL` (welvaart/angst/boosheid, groei/krimp, wraakjacht), mensen `HUM`, speren `SPEARS`, vee = prooi met `dom:true` (koe, geit).
+- Holen van hyena's/honden: `HDENS`. Faam: `FAME` (★ per 50, voordelen `STAR_PERKS`).
+- Opslaan: localStorage-sleutel `lion-savanne-save-v3` (nieuwe staat altijd ook in save/load opnemen).
+- Hol-tabbladen (`holTab`): 0 Taken, 1 Koning & rijk, 2 Dynastie, 3 Diplomatie, 4 Gebied, 5 Beleid, 6 Verhaal, 7 Vaardigheden.
+- Duel: de rest van de wereld staat stil; camera centreert op het duel.
+
+## Geluid
+Alles wordt met WebAudio gesynthetiseerd. Echte bestanden in `sounds/` vervangen dat automatisch (zie `sounds/LEESMIJ_geluiden.txt`). Nu aanwezig: savanne_dag, savanne_nacht, regen, koe(2), hond(2) uit ESC-50 (**CC BY-NC: niet commercieel**, bronnen in `sounds/BRONNEN.txt`). Ontbrekend: brul, hyena, olifant, plons. Voor commercieel gebruik: Pixabay, Mixkit, Kenney, Sonniss GDC-bundel, ZapSplat (met naamsvermelding) of Freesound CC0.
+
+## Openstaande ideeën
+- Welpen opvoeden (spelen, leren jagen, eigenschappen als volwassene).
+- Ouderdom en de laatste strijd van de koning (finale per generatie).
+- Leeuwinnen met karakter (leidster, vriendschappen, ruzies).
+- Bosbrand/onweer in de droogte; ziekte-uitbraak; spelmodi/scenario's/prestaties.
+- Vaardigheden: erfenis (erfgenaam erft 1 vaardigheid), upgrades naar niveau 2.
+- Geschenk zichtbaar maken (leeuwin sleept karkas naar de grens).
+- Echte geluiden voor brul, hyena, olifant, plons (commercieel bruikbaar).

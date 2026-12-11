@@ -86,8 +86,8 @@ function bush(seed) {
   }
   return mergeGeometries(leaves);
 }
-function rockGeo(seed) {
-  const n = makeNoise(seed), g = new THREE.IcosahedronGeometry(1, 3), p = g.attributes.position;
+function rockGeo(seed, det) {
+  const n = makeNoise(seed), g = new THREE.IcosahedronGeometry(1, det), p = g.attributes.position;
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
     let k = 0.72 + 0.5 * n.fbm(x * 1.1 + 5, y * 1.1 + z * 1.3, 3) + 0.12 * n.fbm(x * 4, z * 4 + y * 3, 2);
@@ -111,6 +111,12 @@ export function makeFlora(rockTex) {
   const barkM = new THREE.MeshStandardMaterial({ map: bark, roughness: 1 });
   const leafM = new THREE.MeshStandardMaterial({ map: leafT, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.9, vertexColors: true });
   const bushM = new THREE.MeshStandardMaterial({ map: leafT2, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.9, vertexColors: true });
+  // per stuk land een eigen groep, zodat alleen wat in beeld is getekend wordt
+  const chunked = (geo, mat, list, put) => {
+    const by = new Map();
+    for (const o of list) { const k = Math.floor((o.x + 700) / 280) * 8 + Math.floor((o.z + 700) / 280); (by.get(k) || by.set(k, []).get(k)).push(o); }
+    for (const l of by.values()) group.add(fill(new THREE.InstancedMesh(geo, mat, l.length), l, put));
+  };
   const wind = { value: 0 }, lionU = { value: new THREE.Vector3() };
   for (const m of [leafM, bushM]) m.onBeforeCompile = (sh) => {
     sh.uniforms.uT = wind; sh.uniforms.uLion = lionU;
@@ -131,18 +137,19 @@ export function makeFlora(rockTex) {
     const list = trees.filter(t => t.v === v); if (!list.length) continue;
     const g = acacia(100 + v * 7);
     const put = (o, p, e, s) => { p.set(o.x, heightAt(o.x, o.z), o.z); e.set(0, o.rot, 0); s.setScalar(o.s); };
-    group.add(fill(new THREE.InstancedMesh(g.wood, barkM, list.length), list, put));
-    group.add(fill(new THREE.InstancedMesh(g.leaves, leafM, list.length), list, put));
+    chunked(g.wood, barkM, list, put); chunked(g.leaves, leafM, list, put);
   }
   for (let v = 0; v < 3; v++) {
     const list = bushes.filter(t => t.v === v); if (!list.length) continue;
-    group.add(fill(new THREE.InstancedMesh(bush(300 + v), bushM, list.length), list, (o, p, e, s) => { p.set(o.x, heightAt(o.x, o.z) - 0.05, o.z); e.set(0, o.rot, 0); s.set(o.s * 1.2, o.s, o.s * 1.2); }));
+    chunked(bush(300 + v), bushM, list, (o, p, e, s) => { p.set(o.x, heightAt(o.x, o.z) - 0.05, o.z); e.set(0, o.rot, 0); s.set(o.s * 1.2, o.s, o.s * 1.2); });
   }
   const rt = rockTex.clone(); rt.repeat.set(2, 2); rt.needsUpdate = true;
   const rockM = new THREE.MeshStandardMaterial({ map: rt, roughness: 0.92, color: 0xd8cfc4 });
   for (let v = 0; v < 4; v++) {
-    const list = rocks.filter(t => t.v === v); if (!list.length) continue;
-    group.add(fill(new THREE.InstancedMesh(rockGeo(500 + v), rockM, list.length), list, (o, p, e, s) => { p.set(o.x, heightAt(o.x, o.z) + o.s * 0.1, o.z); e.set(0, o.rot, 0); s.set(o.s, o.s * o.sy, o.s); }));
+    const putR = (o, p, e, s) => { p.set(o.x, heightAt(o.x, o.z) + o.s * 0.1, o.z); e.set(0, o.rot, 0); s.set(o.s, o.s * o.sy, o.s); };
+    const big = rocks.filter(t => t.v === v && t.s >= 0.9), small = rocks.filter(t => t.v === v && t.s < 0.9);
+    if (big.length) chunked(rockGeo(500 + v, 2), rockM, big, putR);
+    if (small.length) chunked(rockGeo(500 + v, 1), rockM, small, putR);
   }
   return { group, wind, lionU };
 }

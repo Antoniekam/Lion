@@ -1,7 +1,7 @@
 // ===== wereld: hoogtekaart, water, bodemkaarten, plekken voor bomen en rotsen =====
 import { rng, makeNoise, clamp, lerp, smooth, sstep } from './util.js';
 
-export const SIZE = 1400, HALF = SIZE / 2, N = 449, CELL = SIZE / (N - 1);
+export const SIZE = 1400, HALF = SIZE / 2, N = 353, CELL = SIZE / (N - 1);
 export const MAPN = 512;
 export const H = new Float32Array(N * N);       // hoogte
 export const WD = new Float32Array(N * N);      // afstand tot de waterkant (m)

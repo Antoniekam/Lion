@@ -26,7 +26,8 @@ const Q = { low: { grass: 22000, blades: 3, shadow: 1024, pr: 1, bloom: false, m
 
 const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, Q.pr));
+function pickPR() { const px = window.innerWidth * window.innerHeight, cap = QUAL === 'high' ? 4.2e6 : 1.9e6; return Math.max(0.8, Math.min(window.devicePixelRatio || 1, Q.pr, Math.sqrt(cap / px))); }
+renderer.setPixelRatio(pickPR());
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1;
 const scene = new THREE.Scene();
@@ -91,7 +92,7 @@ function resize() {
 window.addEventListener('resize', resize); resize(); buildComposer(); resize();
 
 // ---------- camera ----------
-const cam = { yaw: -0.9, pitch: 0.82, dist: 30, tdist: 30, tyaw: -0.9, tpitch: 0.82, x: W.spawn.x, y: 0, z: W.spawn.z };
+const cam = { yaw: -0.9, pitch: 0.74, dist: 21, tdist: 21, tyaw: -0.9, tpitch: 0.74, x: W.spawn.x, y: 0, z: W.spawn.z };
 const focus = new THREE.Vector3();
 function updateCamera(dt, title) {
   const p = G.player;
@@ -137,7 +138,7 @@ window.addEventListener('mousemove', (e) => {
   if (rdrag) { cam.tyaw += (e.clientX - lastM.x) * 0.006; cam.tpitch = clamp(cam.tpitch + (e.clientY - lastM.y) * 0.004, 0.5, 1.2); }
   lastM.x = e.clientX; lastM.y = e.clientY;
 });
-canvas.addEventListener('wheel', (e) => { cam.tdist = clamp(cam.tdist * (e.deltaY > 0 ? 1.12 : 0.89), 12, 85); e.preventDefault(); }, { passive: false });
+canvas.addEventListener('wheel', (e) => { cam.tdist = clamp(cam.tdist * (e.deltaY > 0 ? 1.12 : 0.89), 10, 85); e.preventDefault(); }, { passive: false });
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 function groundUnderMouse() {
   ndc.set((mouse.x / window.innerWidth) * 2 - 1, -(mouse.y / window.innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera);

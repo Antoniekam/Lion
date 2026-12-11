@@ -41,8 +41,9 @@ export function makeGrass(count, blades, heightT, tintT) {
       float gh = texture2D(uH, wu*(${(N - 1).toFixed(1)}/${N.toFixed(1)}) + 0.5).r;
       vec4 tn = texture2D(uTint, wu + 0.5);
       float dfo = length(wp - uFocus.xz) / (uTile*0.5);
-      float keep = step(aOff.z, tn.a*1.15) * (1.0 - smoothstep(0.8, 0.98, dfo)) * step(abs(wu.x),0.5) * step(abs(wu.y),0.5);
-      float hh = (0.26 + 0.5*aOff.w*aOff.w) * (0.55 + 0.9*tn.a*tn.a) * keep;
+      float keep = step(aOff.z, tn.a*3.0) * (1.0 - smoothstep(0.8, 0.98, dfo)) * step(abs(wu.x),0.5) * step(abs(wu.y),0.5);
+      float tallK = smoothstep(0.45, 0.85, tn.a);
+      float hh = mix(0.13, 0.62, tallK) * (0.6 + 0.9*aOff.w*aOff.w) * keep;
       float ang = aOff.w * 6.283; float ca = cos(ang), sa = sin(ang);
       vec3 lp = vec3(position.x*ca - position.z*sa, position.y, position.x*sa + position.z*ca);
       lp.xz *= (1.0 + aOff.z*0.8) * uWide;
@@ -56,7 +57,7 @@ export function makeGrass(count, blades, heightT, tintT) {
       transformed.xz += normalize(dl + 0.0001) * push * 0.55; transformed.y -= push * 0.3 * hh;
       float tipv = 0.62 + 0.5*position.y;
       vec3 dry = vec3(dot(tn.rgb, vec3(0.4,0.45,0.15))) * vec3(1.18, 1.05, 0.72);
-      vG = mix(tn.rgb, dry, aOff.z*aOff.z*0.5) * tipv * (0.92 + 0.14*fract(aOff.w*7.0));`);
+      vG = mix(tn.rgb, dry, aOff.z*aOff.z*0.5) * tipv * (0.92 + 0.14*fract(aOff.w*7.0)) * mix(0.9, 1.06, tallK);`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vG;')
       .replace('#include <map_fragment>', 'diffuseColor.rgb = vG * 1.2;');
   };

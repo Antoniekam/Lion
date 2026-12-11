@@ -83,8 +83,9 @@ export function generate() {
     let sand = clamp(shore * 1.1, 0, 1);
     let dirt = clamp(Math.max(trail * 0.95, bare * 0.8) + (1 - sstep(1, 9, wd)) * 0.5, 0, 1) * (1 - sand);
     const patch = nz.fbm(x / 38 + 5, z / 38, 3);
-    let dens = clamp(1 - dirt * 1.3 - sand * 2 - rock * 1.6, 0, 1) * sstep(0.22, 0.5, patch + moist * 0.25);
-    if (h < 0.35) dens = 0;
+    const baseD = h < 0.35 ? 0 : clamp(1 - dirt * 1.3 - sand * 2 - rock * 1.6, 0, 1);
+    const tall = sstep(0.63, 0.72, patch * 0.7 + nz2.fbm(x / 110 + 3, z / 110, 2) * 0.45 + moist * 0.1);   // plukken hoog gras = dekking
+    let dens = baseD * lerp(0.4, 1, tall);
     splat[k] = dirt * 255; splat[k + 1] = sand * 255; splat[k + 2] = rock * 255; splat[k + 3] = (1 - sstep(-0.1, 0.9, h)) * 255;
     // graskleur: goud, roodbruin (rooigras) of groen bij water
     const m = clamp(moist * 0.9 + (nz2.fbm(x / 210, z / 210, 3) - 0.5) * 0.5, 0, 1);
@@ -92,7 +93,7 @@ export function generate() {
     let r = lerp(lerp(214, 196, red), 128, m), g = lerp(lerp(178, 138, red), 134, m), b = lerp(lerp(98, 78, red), 70, m);
     const v = 0.86 + 0.28 * nz3.fbm(x / 26, z / 26, 3);
     tint[k] = r * v; tint[k + 1] = g * v; tint[k + 2] = b * v; tint[k + 3] = dens * 255;
-    COVER[j * MAPN + i] = dens;
+    COVER[j * MAPN + i] = baseD * tall;
   }
   // bomen
   guard = 0;

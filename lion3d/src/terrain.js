@@ -110,7 +110,7 @@ export function makeTerrain(maps, tex) {
       vec4 sp = texture2D(uSplat, wu); vec4 tn = texture2D(uTint, wu);
       vec3 mc = texture2D(uM, vW.xz * 0.0041).rgb; float n2 = texture2D(uM, vW.xz * 0.031).g;
       float gl = texture2D(uG, vW.xz * 0.21).r * texture2D(uG, vW.xz * 0.043).r;
-      vec3 g = tn.rgb * clamp(gl * 5.2, 0.5, 1.35) * (0.72 + 0.2 * tn.a);
+      vec3 g = tn.rgb * clamp(gl * 5.2, 0.5, 1.35) * 0.86;
       vec3 d = texture2D(uD, vW.xz * 0.17).rgb * (0.8 + 0.4 * mc.r);
       vec3 s = texture2D(uS, vW.xz * 0.23).rgb;
       vec3 r = texture2D(uR, vW.xz * 0.11).rgb * (0.75 + 0.5 * n2);

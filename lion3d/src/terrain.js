@@ -1,5 +1,6 @@
 // ===== terrein en water =====
 import * as THREE from 'three';
+import { SE } from './season.js';
 import { SIZE, HALF, N, H, MAPN } from './world.js';
 import { makeNoise, rng, clamp } from './util.js';
 
@@ -100,17 +101,18 @@ export function makeTerrain(maps, tex) {
   tex.normal.repeat.set(SIZE / 7, SIZE / 7);
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.96, metalness: 0, normalMap: tex.normal, normalScale: new THREE.Vector2(0.45, 0.45) });
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uSplat: { value: splatT }, uTint: { value: tintT }, uG: { value: tex.grass }, uD: { value: tex.dirt }, uS: { value: tex.sand }, uR: { value: tex.rock }, uM: { value: tex.macro } });
+    Object.assign(sh.uniforms, { uSplat: { value: splatT }, uTint: { value: tintT }, uG: { value: tex.grass }, uD: { value: tex.dirt }, uS: { value: tex.sand }, uR: { value: tex.rock }, uM: { value: tex.macro }, uGreen: SE.uGreen, uWet: SE.uWet });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = (modelMatrix * vec4(position,1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vW; uniform sampler2D uSplat,uTint,uG,uD,uS,uR,uM;`)
+      varying vec3 vW; uniform sampler2D uSplat,uTint,uG,uD,uS,uR,uM; uniform float uGreen, uWet;`)
       .replace('#include <map_fragment>', `
       vec2 wu = vW.xz / ${SIZE.toFixed(1)} + 0.5;
       vec4 sp = texture2D(uSplat, wu); vec4 tn = texture2D(uTint, wu);
       vec3 mc = texture2D(uM, vW.xz * 0.0041).rgb; float n2 = texture2D(uM, vW.xz * 0.031).g;
       float gl = texture2D(uG, vW.xz * 0.21).r * texture2D(uG, vW.xz * 0.043).r;
-      vec3 g = tn.rgb * clamp(gl * 5.2, 0.5, 1.35) * 0.86;
+      vec3 tg = mix(tn.rgb, vec3(dot(tn.rgb, vec3(0.3,0.5,0.2))) * vec3(0.60,1.0,0.36), uGreen*0.8);
+      vec3 g = tg * clamp(gl * 5.2, 0.5, 1.35) * 0.86;
       vec3 d = texture2D(uD, vW.xz * 0.17).rgb * (0.8 + 0.4 * mc.r);
       vec3 s = texture2D(uS, vW.xz * 0.23).rgb;
       vec3 r = texture2D(uR, vW.xz * 0.11).rgb * (0.75 + 0.5 * n2);
@@ -120,8 +122,9 @@ export function makeTerrain(maps, tex) {
       vec3 col = mix(g, d, wd); col = mix(col, s, ws); col = mix(col, r, wr);
       col *= 0.86 + 0.28 * mc.r;
       col *= mix(1.0, 0.5, smoothstep(0.45, 0.0, vW.y));   // natte oever
+      col *= 1.0 - 0.24*uWet;
       diffuseColor.rgb = col;`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.96, 0.45, smoothstep(0.35, 0.0, vW.y));');
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.96 - 0.3*uWet, 0.45, smoothstep(0.35, 0.0, vW.y));');
   };
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;

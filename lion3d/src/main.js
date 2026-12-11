@@ -16,6 +16,7 @@ import { P, initPride, onKill, setChapter } from './pride.js';
 import { RL, RN, saveRealm, loadRealm } from './realm.js';
 import { D, saveDynasty, loadDynasty } from './dynasty.js';
 import { V, saveVillage, loadVillage } from './village.js';
+import { SE, makeRain, seasonSnap } from './season.js';
 import { play } from './audio.js';
 import { initHud, updateHud, banner, setWind } from './hud.js';
 import { initAudio, ambience, sfx, setMute } from './audio.js';
@@ -57,6 +58,7 @@ const dustTex = (() => { const c = document.createElement('canvas'); c.width = c
 const dust = []; for (let i = 0; i < 70; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: dustTex, color: 0xcbb089, transparent: true, opacity: 0, depthWrite: false })); s.visible = false; scene.add(s); dust.push({ s, life: 0, max: 1, vx: 0, vy: 0, vz: 0, size: 1 }); }
 let dustI = 0;
 function puff(x, y, z, size, life, col) { const d = dust[dustI = (dustI + 1) % dust.length]; d.s.position.set(x, y, z); d.life = d.max = life; d.size = size; d.vx = (Math.random() - 0.5) * 0.8 + G.wind.x * 0.5; d.vz = (Math.random() - 0.5) * 0.8 + G.wind.z * 0.5; d.vy = 0.5 + Math.random() * 0.5; d.s.visible = true; d.s.material.color.set(col || 0xcbb089); }
+const rain = makeRain(QUAL === 'high' ? 2600 : QUAL === 'low' ? 800 : 1600), rainC = new THREE.Color(); scene.add(rain.mesh);
 const motes = (() => {
   const n = 500, pos = new Float32Array(n * 3); for (let i = 0; i < n * 3; i++) pos[i] = Math.random();
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -221,6 +223,7 @@ function handleEvents() {
     else if (e.type === 'succeed') { banner('Generatie ' + e.gen, e.text, 6); sfx.chapter(); setTimeout(() => sfx.roar(), 900); cam.x = G.player.x; cam.z = G.player.z; save(); }
     else if (e.type === 'village') { banner('Het dorp', e.text, 5.5); }
     else if (e.type === 'hunt') { banner('Wraakjacht', e.text, 5); sfx.spotted(); }
+    else if (e.type === 'season') { banner(e.dry ? 'Droge tijd' : 'Regentijd', e.text, 6); sfx.chapter(); }
     else if (e.type === 'escaped') { banner('Ontkomen', e.text, 4); sfx.goal(); save(); }
     else if (e.type === 'manhit') { banner('', e.text, 2); sfx.hit(); }
     else if (e.type === 'speared') { banner('', e.text, 1.5); }
@@ -250,7 +253,7 @@ function load() {
   let s; try { s = JSON.parse(localStorage.getItem(SAVE)); } catch (e) { } if (!s || s.v !== 1) return false;
   const p = G.player; G.time = s.time; G.day = s.day; G.kills = s.kills; G.wind.ang = s.wind || 0; Object.assign(p, s.p);
   setChapter(s.chapter, true); for (const g of G.goals) if (s.done.includes(g.id)) g.done = true; G.chapterDone = s.chapterDone;
-  Object.assign(P, s.pride); P.day = G.day; loadRealm(s.realm); loadDynasty(s.dyn); loadVillage(s.vil);
+  Object.assign(P, s.pride); P.day = G.day; loadRealm(s.realm); loadDynasty(s.dyn); loadVillage(s.vil); seasonSnap(G);
   if (P.owned || P.kingGone) { P.kingGone = true; P.king.A.root.visible = false; for (const l of P.lions) { l.x = p.x + Math.cos(l.i) * 6; l.z = p.z + Math.sin(l.i) * 6; } }
   cam.x = p.x; cam.z = p.z; return true;
 }
@@ -290,6 +293,10 @@ function frame(dt) {
   updateCamera(dt, !G.started);
   sky.update(G.time, focus, cam.dist * 1.25 + 22);
   renderer.toneMappingExposure = sky.exposure;
+  { const rn = SE.rain; rain.mesh.visible = rn > 0.02;
+    if (rn > 0.02) { sky.sun.intensity *= 1 - 0.62 * rn; sky.hemi.intensity *= 1 - 0.2 * rn; rainC.setRGB(0.5, 0.55, 0.6).multiplyScalar(0.12 + 0.88 * sky.dayF); scene.fog.color.lerp(rainC, rn * 0.8); scene.background.copy(scene.fog.color);
+      const ru = rain.U; ru.uF.value.copy(focus); ru.uT.value = T; ru.uA.value = rn * 0.42; ru.uW.value.set(G.wind.x, G.wind.z); ru.uL.value = 0.3 + 0.7 * sky.dayF; }
+    scene.fog.density = 0.0034 * (1 + 1.1 * rn); ambience('regen', 0.3 * rn); }
   { const big = cam.dist > 52; grass.U.uTile.value = big ? 132 : 64; grass.U.uWide.value = big ? 1.9 : 1; }
   grass.U.uT.value = T; grass.U.uFocus.value.copy(focus); grass.U.uLion.value.set(G.player.x, G.player.y, G.player.z); grass.U.uWind.value.set(G.wind.x, G.wind.z);
   flora.wind.value = T; flora.lionU.value.set(G.player.x, G.player.y + 0.8, G.player.z);
@@ -311,7 +318,7 @@ function loop(now) {
   if (fpsAcc > 2) { const fps = fpsN / fpsAcc; fpsNow = fps; window.LION.fps = fps; fpsAcc = 0; fpsN = 0; if (fps < 28) lowT++; else lowT = 0; if (lowT >= 2) { lowT = 0; const gi = grass.mesh.geometry; if (gi.instanceCount > 20000) gi.instanceCount = Math.max(20000, gi.instanceCount * 0.75 | 0); else if (renderer.getPixelRatio() > 1) { renderer.setPixelRatio(1); resize(); } } }
   requestAnimationFrame(loop);
 }
-window.LION = { G, W, P, RL, D, V, onKill, animate, cam, frame, update, save, load, setChapter, start, inp, keys, sky, renderer, scene, camera, THREE, setPaused: (v) => { paused = v; } };
+window.LION = { G, W, P, RL, D, V, SE, onKill, animate, cam, frame, update, save, load, setChapter, start, inp, keys, sky, renderer, scene, camera, THREE, setPaused: (v) => { paused = v; } };
 frame(0.016);
 $('load').style.opacity = 0; setTimeout(() => $('load').remove(), 700);
 if (!qs.get('manual')) requestAnimationFrame((t) => { last = t; loop(t); });

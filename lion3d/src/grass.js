@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { SIZE, N } from './world.js';
 import { rng } from './util.js';
+import { SE } from './season.js';
 
 export function makeGrass(count, blades, heightT, tintT) {
   const r = rng(42);
@@ -28,18 +29,19 @@ export function makeGrass(count, blades, heightT, tintT) {
   for (let i = 0; i < count; i++) { off[i * 4] = r(); off[i * 4 + 1] = r(); off[i * 4 + 2] = r(); off[i * 4 + 3] = r(); }
   geo.setAttribute('aOff', new THREE.InstancedBufferAttribute(off, 4));
   geo.instanceCount = count;
-  const U = { uFocus: { value: new THREE.Vector3() }, uT: { value: 0 }, uH: { value: heightT }, uTint: { value: tintT }, uLion: { value: new THREE.Vector3() }, uWind: { value: new THREE.Vector2(1, 0) }, uTile: { value: 64 }, uGust: { value: 1 }, uWide: { value: 1 } };
+  const U = { uFocus: { value: new THREE.Vector3() }, uT: { value: 0 }, uH: { value: heightT }, uTint: { value: tintT }, uLion: { value: new THREE.Vector3() }, uWind: { value: new THREE.Vector2(1, 0) }, uTile: { value: 64 }, uGust: { value: 1 }, uWide: { value: 1 }, uGreen: SE.uGreen, uWet: SE.uWet };
   const mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
-      attribute vec4 aOff; uniform vec3 uFocus, uLion; uniform float uT, uTile, uGust, uWide; uniform vec2 uWind; uniform sampler2D uH, uTint; varying vec3 vG;`)
+      attribute vec4 aOff; uniform vec3 uFocus, uLion; uniform float uT, uTile, uGust, uWide, uGreen, uWet; uniform vec2 uWind; uniform sampler2D uH, uTint; varying vec3 vG;`)
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0,1.0,0.0);')
       .replace('#include <begin_vertex>', `
       vec2 wp = mod(aOff.xy*uTile - uFocus.xz, uTile) - uTile*0.5 + uFocus.xz;
       vec2 wu = wp / ${SIZE.toFixed(1)};
       float gh = texture2D(uH, wu*(${(N - 1).toFixed(1)}/${N.toFixed(1)}) + 0.5).r;
       vec4 tn = texture2D(uTint, wu + 0.5);
+      tn.rgb = mix(tn.rgb, vec3(dot(tn.rgb, vec3(0.3,0.5,0.2))) * vec3(0.60,1.0,0.36), uGreen*0.8) * (1.0 - 0.15*uWet);
       float dfo = length(wp - uFocus.xz) / (uTile*0.5);
       float keep = step(aOff.z, tn.a*3.0) * (1.0 - smoothstep(0.8, 0.98, dfo)) * step(abs(wu.x),0.5) * step(abs(wu.y),0.5);
       float tallK = smoothstep(0.45, 0.85, tn.a);
@@ -57,7 +59,7 @@ export function makeGrass(count, blades, heightT, tintT) {
       transformed.xz += normalize(dl + 0.0001) * push * 0.55; transformed.y -= push * 0.3 * hh;
       float tipv = 0.62 + 0.5*position.y;
       vec3 dry = vec3(dot(tn.rgb, vec3(0.4,0.45,0.15))) * vec3(1.18, 1.05, 0.72);
-      vG = mix(tn.rgb, dry, aOff.z*aOff.z*0.5) * tipv * (0.92 + 0.14*fract(aOff.w*7.0)) * mix(0.9, 1.06, tallK);`);
+      vG = mix(tn.rgb, dry, aOff.z*aOff.z*(0.5 - 0.35*uGreen)) * tipv * (0.92 + 0.14*fract(aOff.w*7.0)) * mix(0.9, 1.06, tallK);`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vG;')
       .replace('#include <map_fragment>', 'diffuseColor.rgb = vG * 1.2;');
   };

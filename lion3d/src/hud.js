@@ -1,4 +1,5 @@
 // ===== schermteksten (HUD) =====
+import { SE } from './season.js';
 import { G, hourStr } from './game.js';
 import { P } from './pride.js';
 const $ = (id) => document.getElementById(id);
@@ -12,7 +13,7 @@ function bar(id, v) { const e = $(id); e.querySelector('b').style.width = Math.m
 export function updateHud(dt, project) {
   const p = G.player;
   bar('b-hp', p.health); bar('b-food', p.hunger); bar('b-water', p.thirst); bar('b-en', p.stamina);
-  $('time').textContent = hourStr(); $('dayN').textContent = (G.night ? 'Nacht' : 'Dag') + ' ' + G.day;
+  $('time').textContent = hourStr(); $('dayN').textContent = (G.night ? 'Nacht' : 'Dag') + ' ' + G.day + ' · ' + SE.name;
   const gs = G.chapter + G.goals.map(g => (g.done ? 1 : 0) + g.text.length).join('');
   $('chapN').textContent = 'Hoofdstuk ' + G.chapter; $('chapT').textContent = G.chapterName;
   if (G.info !== lastInfo) { lastInfo = G.info; $('info').textContent = G.info; $('info').style.display = G.info ? 'block' : 'none'; }

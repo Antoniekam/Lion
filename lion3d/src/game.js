@@ -2,6 +2,7 @@
 import { makeAnimal, animate, SPECIES } from './animals.js';
 import * as W from './world.js';
 import { rng, clamp, lerp, smooth, angDiff, TAU } from './util.js';
+import { SE, initSeason, updateSeason, anchorOf } from './season.js';
 
 const R = rng(777);
 export const DAYLEN = 720;   // seconden per etmaal
@@ -37,6 +38,7 @@ export function initGame(scene) {
     }
     G.herds.push(herd);
   }
+  initSeason(G);
   place(G.player);
 }
 export function goal(id) { const g = G.goals.find(o => o.id === id); if (g && !g.done) { g.done = true; emit('goal', g.text); if (G.goals.every(o => o.done) && !G.chapterDone) { G.chapterDone = true; emit('chapter', 'Hoofdstuk ' + G.chapter + ' voltooid'); } } }
@@ -129,7 +131,7 @@ function updatePlayer(dt, inp) {
   // honger, dorst, gezondheid
   const rest = p.act === 'rest';
   p.hunger = Math.max(0, p.hunger - dt * (rest ? 0.3 : 0.095) * (sprinting ? 2 : 1));
-  p.thirst = Math.max(0, p.thirst - dt * (rest ? 0.4 : 0.13) * (1 + G.heat * (G.shade ? 0.3 : 1.1)));
+  p.thirst = Math.max(0, p.thirst - dt * (rest ? 0.4 : 0.13) * (1 + G.heat * (G.shade ? 0.3 : 1.1)) * (SE.dry ? 1.25 : 1) * (1 - 0.5 * SE.rain));
   if (p.act === 'drink') { p.thirst = Math.min(100, p.thirst + 17 * dt); if (p.thirst >= 99.5) { p.act = null; } if (p.thirst > 70) goal('drink'); if (!nearWater) p.act = null; }
   if (p.act === 'eat') {
     const c = p.carc; if (!c || c.meat <= 0 || p.hunger >= 99.5) { p.act = null; if (p.hunger >= 95) goal('eat'); }
@@ -180,12 +182,14 @@ function updateHerd(hd, dt) {
   if (hd.timer <= 0) {
     hd.timer = 35 + R() * 60;
     for (let i = 0; i < 12; i++) {
-      const a = R() * TAU, d = 40 + R() * 120, x = hd.x + Math.cos(a) * d, z = hd.z + Math.sin(a) * d;
+      const an = hd.home ? anchorOf(hd) : hd, far = Math.hypot(an.x - hd.x, an.z - hd.z) > 140;
+      const a = R() * TAU, d = far ? R() * 30 : 40 + R() * 120, cx = far ? an.x : lerp(hd.x, an.x, 0.35), cz = far ? an.z : lerp(hd.z, an.z, 0.35), x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
+      hd.trek = far; if (far) hd.timer = 25;
       if (W.heightAt(x, z) > 0.9 && Math.abs(x) < W.HALF - 130 && Math.abs(z) < W.HALF - 130 && W.rockAt(x, z) < 0.1) { hd.tx = x; hd.tz = z; break; }
     }
   }
   if (hd.flee > 0 && hd.members.length) { let sx = 0, sz = 0; for (const m of hd.members) { sx += m.x; sz += m.z; } hd.x = sx / hd.members.length; hd.z = sz / hd.members.length; hd.tx = hd.x; hd.tz = hd.z; }
-  else { const dx = hd.tx - hd.x, dz = hd.tz - hd.z, d = Math.hypot(dx, dz); if (d > 1) { hd.x += dx / d * 1.1 * dt; hd.z += dz / d * 1.1 * dt; } }
+  else { const dx = hd.tx - hd.x, dz = hd.tz - hd.z, d = Math.hypot(dx, dz); const sp = hd.trek ? 2.5 : 1.1; if (d > 1) { hd.x += dx / d * sp * dt; hd.z += dz / d * sp * dt; } else hd.trek = false; }
 }
 export function steer(q, th, sp, dt, turn) {
   // zoek een vrije richting rond de gewenste koers
@@ -214,7 +218,7 @@ function updatePrey(q, dt, cam) {
     const cover = W.coverAt(p.x, p.z);
     let v = p.stalk ? 0.3 : p.speed > 7 ? 1.75 : p.speed > 0.5 ? 1 : 0.6;
     if (p.act === 'rest') v = 0.3;
-    v *= 1 - cover * (p.stalk ? 0.5 : 0.2); if (G.night) v *= 0.62;
+    v *= 1 - cover * (p.stalk ? 0.5 : 0.2); if (G.night) v *= 0.62; v *= 1 - 0.3 * SE.rain;
     const face = Math.cos(angDiff(q.h + q.look, Math.atan2(dz, dx)));
     v *= q.state === 'graze' ? 0.72 : 1; v *= face < -0.3 ? 0.6 : 1;
     const range = 44 * v;
@@ -286,7 +290,8 @@ export function update(dt, inp, cam) {
       hd.members.push(q); G.prey.push(q);
     }
   }
-  G.heat = smooth((e - 0.8) / 0.18);
+  updateSeason(G, dt, tscale, emit);
+  G.heat = smooth((e - 0.8) / 0.18) * (1 - 0.8 * SE.rain);
   G.shade = false; if (G.heat > 0) for (const t of W.trees) { if (Math.abs(t.x - p.x) < 6 && Math.abs(t.z - p.z) < 6 && Math.hypot(t.x - p.x, t.z - p.z) < 4.6 * t.s) { G.shade = true; break; } }
   G.wind.ang += (Math.sin(G.time * 1.7 + G.day) * 0.02 + 0.004) * dt * tscale;
   G.wind.x = Math.cos(G.wind.ang); G.wind.z = Math.sin(G.wind.ang);

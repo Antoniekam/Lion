@@ -5,6 +5,7 @@ import { G, place, steer, emit, goal, takeDown } from './game.js';
 import { rng, clamp, lerp, angDiff, TAU } from './util.js';
 import { initRealm, updateRealm, realmAct, duelEnd, RL } from './realm.js';
 import { initDynasty, updateDynasty, dynTargets, dynLeapHit, dynKill } from './dynasty.js';
+import { initVillage, updateVillage, vilTargets, vilLeapHit, vilKill } from './village.js';
 
 const R = rng(4711);
 export const P = { den: null, king: null, lions: [], owned: false, band: 35, food: 55, follow: true, duel: null, lost: 0, t2: 0, near: 0, day: 1, kingGone: false };
@@ -15,7 +16,8 @@ const CH = {
   3: ['Jonge koning', [['hunt', 'Vang een prooi samen met je troep'], ['feed', 'Laat de troep eten tot het voedsel boven 80 is'], ['restden', 'Slaap een nacht met je troep bij het hol']]],
   4: ['Heerser', [['realm', 'Breid je rijk uit tot 5 gebieden'], ['intruder', 'Verjaag een indringer uit je gebied'], ['rival', 'Versla de koning van de Rode Manen']]],
   5: ['Dynastie', [['cubs', 'Bescherm je welpen tot ze jongeling zijn'], ['teach', 'Vang een prooi met een jongeling erbij'], ['heir', 'Laat een jong volwassen worden']]],
-  6: ['Legende', [['soon', 'Het dorp, de seizoenen en diplomatie volgen in de volgende versie']]],
+  6: ['Legende', [['see', 'Verken het dorp van de mensen'], ['survive', 'Overleef een wraakjacht van de speerdragers'], ['pride6', 'Laat je troep groeien tot 6 leeuwinnen']]],
+  7: ['Savanne', [['soon', 'Seizoenen, de grote trek en diplomatie volgen in de volgende versie']]],
 };
 export function setChapter(n, quiet) {
   G.chapter = n; G.chapterName = CH[n][0]; G.chapterDone = false; P.t2 = 0;
@@ -36,8 +38,8 @@ export function initPride(scene) {
   for (let i = 1; i <= 4; i++) P.lions.push(mk('leeuwin', 80 + i, i));
   setChapter(1, true);
   G.hooks.update = updatePride; G.hooks.act = act; G.hooks.leapHit = leapHit; P.king.vis = true;
-  G.hooks.targets = () => (P.duel ? [P.duel.foe] : dynTargets());
-  initRealm(scene); initDynasty(scene);
+  G.hooks.targets = () => (P.duel ? [P.duel.foe] : dynTargets().concat(vilTargets()));
+  initRealm(scene); initDynasty(scene); initVillage(scene);
 }
 
 export function go(e, tx, tz, sp, dt, turn = 5) {
@@ -62,7 +64,7 @@ export function startDuel(foe = P.king, kind = 'king', o = {}) {
   emit('duel', kind === 'king' ? 'Het duel om de troep begint' : kind === 'rival' ? 'Het duel met de Rode Manen begint' : 'Je valt de indringer aan');
 }
 function leapHit(p, fx, fz) {
-  const D = P.duel, k = D && D.foe; if (!D) return dynLeapHit(p, fx, fz); if (Math.hypot(k.x - fx, k.z - fz) > 1.7) return false;
+  const D = P.duel, k = D && D.foe; if (!D) return dynLeapHit(p, fx, fz) || vilLeapHit(p, fx, fz); if (Math.hypot(k.x - fx, k.z - fz) > 1.7) return false;
   const pow = (1 + Math.min(G.kills, 8) * 0.05) * (P.owned ? 1 + P.band * 0.003 : 1);   // samen sterk: een hechte troep maakt je sterker
   const open = D.st === 'recover' || D.st === 'windup';
   const dmg = 11 * pow * (open ? 1.5 : D.st === 'circle' ? 0.55 : 1);
@@ -154,7 +156,7 @@ function updatePride(dt, inp, tscale) {
   if (P.lost > 0) P.lost -= dt;
   const dk = Math.hypot(k.x - p.x, k.z - p.z), dd = Math.hypot(P.den.x - p.x, P.den.z - p.z);
   // hoofdstukken
-  if (G.chapterDone && G.chapter < 6) { P.t2 += dt; if (P.t2 > 6) setChapter(G.chapter + 1); }
+  if (G.chapterDone && G.chapter < 7) { P.t2 += dt; if (P.t2 > 6) setChapter(G.chapter + 1); }
   if (G.chapter === 2) {
     if (dd < 60) goal('find'); if (G.kills >= 3) goal('strong');
     const g = G.goals.find(o => o.id === 'strong'); if (g && !g.done) g.text = 'Word sterker: vang 3 prooien (' + Math.min(3, G.kills) + '/3)';
@@ -189,12 +191,12 @@ function updatePride(dt, inp, tscale) {
     const near = P.lions.filter(l => Math.hypot(l.x - p.x, l.z - p.z) < 25).length;
     if (p.act === 'rest' && near >= 2) P.band = Math.min(100, P.band + 0.25 * dt);
     if (near === 0 && P.follow === false && dd > 200) P.band = Math.max(0, P.band - 0.02 * dt);
-    if (P.food > 80) goal('feed');
+    if (P.food > 80) goal('feed'); if (G.chapter >= 6 && P.lions.filter(l => !l.child && !l.heir).length >= 6) goal('pride6');
     if (G.day !== P.day) { if (p.act === 'rest' && dd < 50 && G.chapter === 3) goal('restden'); }
     G.info = 'Troep: ' + P.lions.filter(l => !l.child && !l.heir).length + ' leeuwinnen · band ' + Math.round(P.band) + ' · voedsel ' + Math.round(P.food) + (P.follow ? '' : ' · bij het hol') + (G.chapter >= 4 ? ' · rijk ' + RL.count + (RL.count === 1 ? ' gebied' : ' gebieden') : '');
   } else G.info = '';
   P.day = G.day;
-  updateRealm(dt, inp); updateDynasty(dt, inp, tscale);
+  updateRealm(dt, inp); updateDynasty(dt, inp, tscale); updateVillage(dt, inp, tscale);
 }
 // een vangst telt als samen jagen wanneer er leeuwinnen bij zijn
-export function onKill(e) { if (P.owned && G.chapter === 3 && P.lions.some(l => Math.hypot(l.x - e.x, l.z - e.z) < 70)) goal('hunt'); if (P.owned) P.band = Math.min(100, P.band + 5); dynKill(e); }
+export function onKill(e) { if (P.owned && G.chapter === 3 && P.lions.some(l => Math.hypot(l.x - e.x, l.z - e.z) < 70)) goal('hunt'); if (P.owned) P.band = Math.min(100, P.band + 5); dynKill(e); vilKill(e); }

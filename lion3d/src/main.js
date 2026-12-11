@@ -15,6 +15,7 @@ import { animate } from './animals.js';
 import { P, initPride, onKill, setChapter } from './pride.js';
 import { RL, RN, saveRealm, loadRealm } from './realm.js';
 import { D, saveDynasty, loadDynasty } from './dynasty.js';
+import { V, saveVillage, loadVillage } from './village.js';
 import { play } from './audio.js';
 import { initHud, updateHud, banner, setWind } from './hud.js';
 import { initAudio, ambience, sfx, setMute } from './audio.js';
@@ -89,9 +90,10 @@ function drawMini() {
     if (!RL.rivalDown) { const x = m(RL.rival.den.x), y = m(RL.rival.den.z); g.fillStyle = '#d6503c'; g.strokeStyle = '#000'; g.lineWidth = 2; g.beginPath(); g.moveTo(x, y - 9); g.lineTo(x + 8, y + 6); g.lineTo(x - 8, y + 6); g.closePath(); g.fill(); g.stroke(); }
     if (RL.intr.st !== 'off') { g.fillStyle = '#ff5a3c'; g.strokeStyle = '#000'; g.lineWidth = 2; g.beginPath(); g.arc(m(RL.intr.e.x), m(RL.intr.e.z), 6 + 2 * Math.sin(performance.now() / 180), 0, 6.3); g.fill(); g.stroke(); } }
   g.lineWidth = 2;
-  for (const hd of G.herds) { if (!hd.known) continue; g.fillStyle = { zebra: '#ffffff', gnoe: '#4a403a', gazelle: '#f0a04a' }[hd.kind]; g.strokeStyle = 'rgba(0,0,0,0.75)'; g.beginPath(); g.arc(m(hd.x), m(hd.z), 6, 0, 6.3); g.fill(); g.stroke(); }
+  for (const hd of G.herds) { if (!hd.known) continue; g.fillStyle = { zebra: '#ffffff', gnoe: '#4a403a', gazelle: '#f0a04a', koe: '#8a5a3a' }[hd.kind]; g.strokeStyle = 'rgba(0,0,0,0.75)'; g.beginPath(); g.arc(m(hd.x), m(hd.z), 6, 0, 6.3); g.fill(); g.stroke(); }
   g.strokeStyle = '#c0392b'; g.lineWidth = 3; for (const c of G.carcasses) if (c.meat > 0) { const x = m(c.x), y = m(c.z); g.beginPath(); g.moveTo(x - 5, y - 5); g.lineTo(x + 5, y + 5); g.moveTo(x + 5, y - 5); g.lineTo(x - 5, y + 5); g.stroke(); }
   if (G.chapter >= 2) { const x = m(P.den.x), y = m(P.den.z); g.fillStyle = '#e8c27a'; g.strokeStyle = '#000'; g.lineWidth = 2; g.beginPath(); g.moveTo(x, y - 9); g.lineTo(x + 8, y + 6); g.lineTo(x - 8, y + 6); g.closePath(); g.fill(); g.stroke(); }
+  if (V.seen) { const x = m(V.x), y = m(V.z); g.fillStyle = '#c96b3a'; g.strokeStyle = '#000'; g.lineWidth = 2; g.beginPath(); g.rect(x - 7, y - 3, 14, 9); g.moveTo(x - 10, y - 3); g.lineTo(x, y - 12); g.lineTo(x + 10, y - 3); g.closePath(); g.fill(); g.stroke(); for (const o of V.men) if (o.st === 'hunt') { g.fillStyle = '#ff3b30'; g.fillRect(m(o.x) - 4, m(o.z) - 4, 8, 8); g.strokeRect(m(o.x) - 4, m(o.z) - 4, 8, 8); } }
   // wind
   g.strokeStyle = 'rgba(255,255,255,0.5)'; g.lineWidth = 2; const wx = 30, wy = 30; g.beginPath(); g.moveTo(wx - G.wind.x * 14, wy - G.wind.z * 14); g.lineTo(wx + G.wind.x * 14, wy + G.wind.z * 14); g.lineTo(wx + G.wind.x * 14 - (G.wind.x * 0.8 + G.wind.z * 0.6) * 9, wy + G.wind.z * 14 - (G.wind.z * 0.8 - G.wind.x * 0.6) * 9); g.stroke();
   // jij
@@ -217,6 +219,11 @@ function handleEvents() {
     else if (e.type === 'cubdead') { banner('Verlies', e.text, 4.5); sfx.miss(); save(); }
     else if (e.type === 'heir') { banner('Erfgenaam', e.text, 5); sfx.chapter(); save(); }
     else if (e.type === 'succeed') { banner('Generatie ' + e.gen, e.text, 6); sfx.chapter(); setTimeout(() => sfx.roar(), 900); cam.x = G.player.x; cam.z = G.player.z; save(); }
+    else if (e.type === 'village') { banner('Het dorp', e.text, 5.5); }
+    else if (e.type === 'hunt') { banner('Wraakjacht', e.text, 5); sfx.spotted(); }
+    else if (e.type === 'escaped') { banner('Ontkomen', e.text, 4); sfx.goal(); save(); }
+    else if (e.type === 'manhit') { banner('', e.text, 2); sfx.hit(); }
+    else if (e.type === 'speared') { banner('', e.text, 1.5); }
     else if (e.type === 'lost') { banner('', e.text, 4); }
     else if (e.type === 'hurt') { sfx.hit(); }
     else if (e.type === 'hit') { sfx.hit(); if (!e.quiet) banner('', e.text, 1.2); }
@@ -237,13 +244,13 @@ function handleEvents() {
 const SAVE = 'lion3d-save-v1';
 function save() {
   if (!G.started || G.dead || P.duel) return; const p = G.player;
-  try { localStorage.setItem(SAVE, JSON.stringify({ v: 1, time: G.time, day: G.day, chapter: G.chapter, done: G.goals.filter(g => g.done).map(g => g.id), chapterDone: G.chapterDone, kills: G.kills, wind: G.wind.ang, p: { x: p.x, z: p.z, h: p.h, hunger: p.hunger, thirst: p.thirst, health: p.health, stamina: p.stamina }, pride: { owned: P.owned, band: P.band, food: P.food, follow: P.follow, kingGone: P.kingGone }, realm: saveRealm(), dyn: saveDynasty() })); } catch (e) { }
+  try { localStorage.setItem(SAVE, JSON.stringify({ v: 1, time: G.time, day: G.day, chapter: G.chapter, done: G.goals.filter(g => g.done).map(g => g.id), chapterDone: G.chapterDone, kills: G.kills, wind: G.wind.ang, p: { x: p.x, z: p.z, h: p.h, hunger: p.hunger, thirst: p.thirst, health: p.health, stamina: p.stamina }, pride: { owned: P.owned, band: P.band, food: P.food, follow: P.follow, kingGone: P.kingGone }, realm: saveRealm(), dyn: saveDynasty(), vil: saveVillage() })); } catch (e) { }
 }
 function load() {
   let s; try { s = JSON.parse(localStorage.getItem(SAVE)); } catch (e) { } if (!s || s.v !== 1) return false;
   const p = G.player; G.time = s.time; G.day = s.day; G.kills = s.kills; G.wind.ang = s.wind || 0; Object.assign(p, s.p);
   setChapter(s.chapter, true); for (const g of G.goals) if (s.done.includes(g.id)) g.done = true; G.chapterDone = s.chapterDone;
-  Object.assign(P, s.pride); P.day = G.day; loadRealm(s.realm); loadDynasty(s.dyn);
+  Object.assign(P, s.pride); P.day = G.day; loadRealm(s.realm); loadDynasty(s.dyn); loadVillage(s.vil);
   if (P.owned || P.kingGone) { P.kingGone = true; P.king.A.root.visible = false; for (const l of P.lions) { l.x = p.x + Math.cos(l.i) * 6; l.z = p.z + Math.sin(l.i) * 6; } }
   cam.x = p.x; cam.z = p.z; return true;
 }
@@ -304,7 +311,7 @@ function loop(now) {
   if (fpsAcc > 2) { const fps = fpsN / fpsAcc; fpsNow = fps; window.LION.fps = fps; fpsAcc = 0; fpsN = 0; if (fps < 28) lowT++; else lowT = 0; if (lowT >= 2) { lowT = 0; const gi = grass.mesh.geometry; if (gi.instanceCount > 20000) gi.instanceCount = Math.max(20000, gi.instanceCount * 0.75 | 0); else if (renderer.getPixelRatio() > 1) { renderer.setPixelRatio(1); resize(); } } }
   requestAnimationFrame(loop);
 }
-window.LION = { G, W, P, RL, D, animate, cam, frame, update, save, load, setChapter, start, inp, keys, sky, renderer, scene, camera, THREE, setPaused: (v) => { paused = v; } };
+window.LION = { G, W, P, RL, D, V, onKill, animate, cam, frame, update, save, load, setChapter, start, inp, keys, sky, renderer, scene, camera, THREE, setPaused: (v) => { paused = v; } };
 frame(0.016);
 $('load').style.opacity = 0; setTimeout(() => $('load').remove(), 700);
 if (!qs.get('manual')) requestAnimationFrame((t) => { last = t; loop(t); });

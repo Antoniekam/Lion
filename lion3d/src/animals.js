@@ -112,6 +112,11 @@ export const SPECIES = {
     neckLen: 0.36, neckAng: 0.5, neckR0: 0.15, neckR1: 0.12, legF: [0.085, 0.05, 0.04], legH: [0.095, 0.05, 0.038], paw: 0.06,
     tail: 0.32, tuft: 0.05, base: [0.55, 0.47, 0.36], belly: [0.62, 0.55, 0.44], dark: [0.13, 0.1, 0.08], head: 'kat', crest: [0.2, 0.16, 0.12], walk: 1.4, run: 11, stride: [1.0, 2.8],
   },
+  koe: {
+    name: 'Koe', L: 1.25, sh: 1.22, hp: 1.2, chestW: 0.3, chestH: 0.36, bellyW: 0.34, bellyH: 0.37, hipW: 0.3, hipH: 0.32,
+    neckLen: 0.42, neckAng: 0.25, neckR0: 0.2, neckR1: 0.15, legF: [0.1, 0.055, 0.045], legH: [0.14, 0.06, 0.045], paw: 0.06, hoof: true,
+    tail: 0.8, tuft: 0.06, base: [0.5, 0.31, 0.19], belly: [0.82, 0.76, 0.66], dark: [0.12, 0.1, 0.08], head: 'gnoe', walk: 1.1, run: 7.6, stride: [1.2, 3.2],
+  },
   zebra: {
     name: 'Zebra', L: 1.2, sh: 1.3, hp: 1.32, chestW: 0.26, chestH: 0.34, bellyW: 0.30, bellyH: 0.33, hipW: 0.28, hipH: 0.31,
     neckLen: 0.62, neckAng: 0.85, neckR0: 0.2, neckR1: 0.13, legF: [0.1, 0.055, 0.04], legH: [0.15, 0.062, 0.042], paw: 0.055, hoof: true,

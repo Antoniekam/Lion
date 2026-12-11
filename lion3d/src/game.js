@@ -139,7 +139,7 @@ function updatePlayer(dt, inp) {
   else if (p.hunger > 35 && p.thirst > 35) p.health = Math.min(100, p.health + dt * (rest ? 1.6 : 0.35));
   if (G.dead) p.health = 0;
   if (p.health <= 0 && !G.dead && G.hooks.succeed && G.hooks.succeed()) { }
-  else if (p.health <= 0 && !G.dead) { G.dead = true; p.health = 0; emit('dead', p.thirst <= 0 ? 'Je leeuw is bezweken aan de dorst' : 'Je leeuw is verhongerd'); }
+  else if (p.health <= 0 && !G.dead) { G.dead = true; p.health = 0; emit('dead', G.deathBy ? G.deathBy : p.thirst <= 0 ? 'Je leeuw is bezweken aan de dorst' : 'Je leeuw is verhongerd'); }
   // houding
   const mode = G.dead ? 'dead' : p.act === 'rest' ? 'rest' : p.act === 'eat' ? 'eat' : p.act === 'drink' ? 'drink' : p.stalk ? 'stalk' : 'move';
   p.mode = mode;
@@ -149,7 +149,7 @@ function updatePlayer(dt, inp) {
 }
 
 function strike(p, q) {
-  const base = { gazelle: 0.93, gnoe: 0.74, zebra: 0.7 }[q.kind] || 0.8;
+  const base = { gazelle: 0.93, gnoe: 0.74, zebra: 0.7, koe: 0.92 }[q.kind] || 0.8;
   const ambush = q.state !== 'flee' ? 0.2 : 0;
   const back = Math.cos(angDiff(q.h, p.h)) > 0.2 ? 0.08 : -0.05;   // van achteren of opzij is makkelijker
   const weak = (p.hunger <= 0 ? -0.12 : 0);
@@ -165,7 +165,7 @@ function strike(p, q) {
   }
 }
 export function takeDown(q) {
-  q.state = 'down'; q.speed = 0; q.meat = { gazelle: 45, gnoe: 110, zebra: 125 }[q.kind]; q.timer = 0;
+  q.state = 'down'; q.speed = 0; q.meat = { gazelle: 45, gnoe: 110, zebra: 125, koe: 150 }[q.kind]; q.timer = 0;
   q.herd.members.splice(q.herd.members.indexOf(q), 1); G.carcasses.push(q); panic(q.herd, 1);
 }
 export function panic(herd, lvl) {
@@ -300,7 +300,7 @@ export function update(dt, inp, cam) {
     hd.known = d < (up > 0.35 ? 700 : 330); if (hd.known && d < sd) { sd = d; sb = hd; }
   }
   G.scent = sb;
-  if (sb && sd > 40 && G.started && !G.dead) G.pointers.push({ x: sb.x, z: sb.z, prey: true, label: { zebra: "Geur: zebra's", gnoe: 'Geur: gnoes', gazelle: 'Geur: gazelles' }[sb.kind] });
+  if (sb && sd > 40 && G.started && !G.dead) G.pointers.push({ x: sb.x, z: sb.z, prey: true, label: { zebra: "Geur: zebra's", gnoe: 'Geur: gnoes', gazelle: 'Geur: gazelles', koe: 'Geur: vee' }[sb.kind] });
   for (const h of G.herds) updateHerd(h, dt);
   let st = 0;
   for (let i = G.prey.length - 1; i >= 0; i--) { const q = G.prey[i]; updatePrey(q, dt, cam); if (q.state !== 'down' && q.vis) st = Math.max(st, q.state === 'flee' ? 1 : q.alert); }

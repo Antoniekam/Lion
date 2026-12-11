@@ -161,6 +161,7 @@ export function coverAt(x, z) {
   return COVER[j * MAPN + i];
 }
 let SG = null; const SGC = 16, SGN = Math.ceil(SIZE / SGC);
+export function addSolid(s) { solids.push(s); if (SG) { const k = ((s.z + HALF) / SGC | 0) * SGN + ((s.x + HALF) / SGC | 0); (SG.get(k) || SG.set(k, []).get(k)).push(s); } }
 export function blocked(x, z, r) {
   if (!SG) { SG = new Map(); for (const s of solids) { const k = ((s.z + HALF) / SGC | 0) * SGN + ((s.x + HALF) / SGC | 0); (SG.get(k) || SG.set(k, []).get(k)).push(s); } }
   const cx = (x + HALF) / SGC | 0, cz = (z + HALF) / SGC | 0;

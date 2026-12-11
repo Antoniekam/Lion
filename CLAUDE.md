@@ -27,6 +27,7 @@ basis · wereld · concurrenten (luipaard, jachtluipaard, wilde honden) · water
 - `buildTerrain`: ruis-kleurveld (`vnoise`/`fbm`) met vochtkaart rond water, wildpaden, termietenheuvels, struiken, kopjes, rivier met oevers/zandbanken. Seizoenslaag `greenL` met `GREEN` (0–1, groeit in regentijd).
 - `drawTree`: acacia-sprites (`treeSprite`, cache `TSPR`) met schaduw die met de zon meedraait (`sunV()`).
 - `drawGrassSway` (wuivend hoog gras, buigt weg voor je leeuw), `drawClouds` (wolkenschaduw), `grade()` (middaglicht, gouden uur, maanlicht via multiply).
+- **Fotomodus F8** (`PHOTO`): verbergt HUD, labels, balken en markeringen; gebruikt voor de trailer.
 - `drawLion`: gespierd lijf (bezier), manen in plukken, kop met oren/ogen/neus.
 
 ## Troep als sleutel (sinds dec 2026)

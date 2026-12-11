@@ -16,7 +16,7 @@ export function updateHud(dt, project) {
   const gs = G.chapter + G.goals.map(g => (g.done ? 1 : 0) + g.text.length).join('');
   $('chapN').textContent = 'Hoofdstuk ' + G.chapter; $('chapT').textContent = G.chapterName;
   if (G.info !== lastInfo) { lastInfo = G.info; $('info').textContent = G.info; $('info').style.display = G.info ? 'block' : 'none'; }
-  const du = $('duel'); if (P.duel) { du.style.display = 'block'; $('dp').querySelector('b').style.width = Math.max(0, p.health) + '%'; $('dk').querySelector('b').style.width = Math.max(0, P.king.hp) + '%'; } else du.style.display = 'none';
+  const du = $('duel'); if (P.duel) { du.style.display = 'block'; $('dp').querySelector('b').style.width = Math.max(0, p.health) + '%'; const fo = P.duel.foe; $('dk').querySelector('b').style.width = Math.max(0, fo.hp / fo.maxhp * 100) + '%'; $('dk').firstChild.textContent = fo.title; } else du.style.display = 'none';
   for (let i = 0; i < ptrs.length; i++) { const q = G.pointers[i], e = ptrs[i]; if (q && q.sx !== undefined) { e.style.display = 'block'; e.style.left = q.sx + 'px'; e.style.top = q.sy + 'px'; e.classList.toggle('prey', !!q.prey); e.firstChild.firstChild.setAttribute('transform', 'rotate(' + q.deg.toFixed(0) + ')'); e.lastChild.textContent = q.label + ' ' + Math.round(q.d) + ' m'; } else e.style.display = 'none'; }
   if (gs !== lastGoals) { lastGoals = gs; $('goalL').innerHTML = G.goals.map(g => `<li class="${g.done ? 'done' : ''}">${g.text}</li>`).join(''); }
   $('stanceTxt').textContent = p.act === 'rest' ? 'Rusten' : p.act === 'eat' ? 'Eten' : p.act === 'drink' ? 'Drinken' : p.stalk ? 'Sluipen' : p.speed > 7 ? 'Sprint' : p.tired ? 'Buiten adem' : 'Lopen';

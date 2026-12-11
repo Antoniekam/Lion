@@ -12,6 +12,7 @@ import { makeFlora } from './flora.js';
 import { makeSky } from './sky.js';
 import { G, initGame, update, goal } from './game.js';
 import { P, initPride, onKill, setChapter } from './pride.js';
+import { RL, RN, saveRealm, loadRealm } from './realm.js';
 import { initHud, updateHud, banner, setWind } from './hud.js';
 import { initAudio, ambience, sfx, setMute } from './audio.js';
 import { clamp, lerp, smooth } from './util.js';
@@ -78,7 +79,11 @@ let miniT = 0;
 })();
 function drawMini() {
   const g = $('miniO').getContext('2d'), S = 352, m = (v) => (v + W.HALF) / W.SIZE * S, p = G.player;
-  g.clearRect(0, 0, S, S); g.lineWidth = 2;
+  g.clearRect(0, 0, S, S);
+  if (P.owned) { const c = S / RN; for (const r of RL.reg) { if (!r.own) { if (r.claim > 0) { g.fillStyle = 'rgba(232,194,122,0.12)'; g.fillRect(r.i * c, r.j * c, c, c); } continue; } g.fillStyle = r.own === 1 ? 'rgba(232,194,122,0.26)' : 'rgba(200,60,45,0.26)'; g.fillRect(r.i * c, r.j * c, c, c); g.strokeStyle = r.own === 1 ? 'rgba(232,194,122,0.8)' : 'rgba(215,70,50,0.8)'; g.lineWidth = 1.5; g.strokeRect(r.i * c + 1, r.j * c + 1, c - 2, c - 2); }
+    if (!RL.rivalDown) { const x = m(RL.rival.den.x), y = m(RL.rival.den.z); g.fillStyle = '#d6503c'; g.strokeStyle = '#000'; g.lineWidth = 2; g.beginPath(); g.moveTo(x, y - 9); g.lineTo(x + 8, y + 6); g.lineTo(x - 8, y + 6); g.closePath(); g.fill(); g.stroke(); }
+    if (RL.intr.st !== 'off') { g.fillStyle = '#ff5a3c'; g.strokeStyle = '#000'; g.lineWidth = 2; g.beginPath(); g.arc(m(RL.intr.e.x), m(RL.intr.e.z), 6 + 2 * Math.sin(performance.now() / 180), 0, 6.3); g.fill(); g.stroke(); } }
+  g.lineWidth = 2;
   for (const hd of G.herds) { if (!hd.known) continue; g.fillStyle = { zebra: '#ffffff', gnoe: '#4a403a', gazelle: '#f0a04a' }[hd.kind]; g.strokeStyle = 'rgba(0,0,0,0.75)'; g.beginPath(); g.arc(m(hd.x), m(hd.z), 6, 0, 6.3); g.fill(); g.stroke(); }
   g.strokeStyle = '#c0392b'; g.lineWidth = 3; for (const c of G.carcasses) if (c.meat > 0) { const x = m(c.x), y = m(c.z); g.beginPath(); g.moveTo(x - 5, y - 5); g.lineTo(x + 5, y + 5); g.moveTo(x + 5, y - 5); g.lineTo(x - 5, y + 5); g.stroke(); }
   if (G.chapter >= 2) { const x = m(P.den.x), y = m(P.den.z); g.fillStyle = '#e8c27a'; g.strokeStyle = '#000'; g.lineWidth = 2; g.beginPath(); g.moveTo(x, y - 9); g.lineTo(x + 8, y + 6); g.lineTo(x - 8, y + 6); g.closePath(); g.fill(); g.stroke(); }
@@ -139,7 +144,7 @@ const _v = new THREE.Vector3();
 function project(x, y, z) { _v.set(x, y, z).project(camera); if (_v.z > 1 || Math.abs(_v.x) > 1.1 || Math.abs(_v.y) > 1.1) return null; return { x: (_v.x * 0.5 + 0.5) * window.innerWidth, y: (-_v.y * 0.5 + 0.5) * window.innerHeight }; }
 
 // ---------- invoer ----------
-const keys = {}, inp = { mx: 0, mz: 0, sprint: false, stalkToggle: false, leapPressed: false, actPressed: false, restToggle: false, followToggle: false };
+const keys = {}, inp = { mx: 0, mz: 0, sprint: false, stalkToggle: false, leapPressed: false, actPressed: false, restToggle: false, followToggle: false, roarPressed: false, markPressed: false };
 let paused = false, photo = false, mouseMove = false, rdrag = false, mouse = { x: 0, y: 0 }, lastM = { x: 0, y: 0 };
 window.addEventListener('keydown', (e) => {
   if (e.repeat) { if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault(); return; }
@@ -150,7 +155,8 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyE' || e.code === 'Enter' || e.code === 'NumpadEnter') inp.actPressed = true;
   if (e.code === 'KeyZ') inp.restToggle = true;
   if (e.code === 'KeyF') inp.followToggle = true;
-  if (e.code === 'KeyR' && !G.dead) { sfx.roar(); G.shake = 0.3; for (const q of G.prey) if (Math.hypot(q.x - G.player.x, q.z - G.player.z) < 90) q.alert = Math.min(1, q.alert + 0.7); }
+  if (e.code === 'KeyT') inp.markPressed = true;
+  if (e.code === 'KeyR' && !G.dead) { inp.roarPressed = true; sfx.roar(); G.shake = 0.3; for (const q of G.prey) if (Math.hypot(q.x - G.player.x, q.z - G.player.z) < 90) q.alert = Math.min(1, q.alert + 0.7); }
   if (e.code === 'KeyP' || e.code === 'Escape') { paused = !paused; $('pause').style.display = paused ? 'block' : 'none'; }
   if (e.code === 'F8') { photo = !photo; $('hud').classList.toggle('hide', photo); e.preventDefault(); }
   if (e.code === 'KeyM') { muted = !muted; setMute(muted); }
@@ -194,6 +200,12 @@ function handleEvents() {
     else if (e.type === 'chapterStart') { banner('Hoofdstuk ' + e.n, e.text, 4.5); save(); }
     else if (e.type === 'duel') { banner('Duel', e.text, 3); sfx.roar(); }
     else if (e.type === 'crown') { banner('Overwinning', e.text, 6); sfx.chapter(); setTimeout(() => sfx.roar(), 900); save(); }
+    else if (e.type === 'intruder') { banner('Indringer', e.text, 4.5); sfx.spotted(); }
+    else if (e.type === 'provoke') { banner('Uitgedaagd', e.text, 4); sfx.roar(); }
+    else if (e.type === 'raid') { banner('Hol verstoord', e.text, 4.5); sfx.miss(); }
+    else if (e.type === 'won') { banner('Overwinning', e.text, 4); sfx.goal(); save(); }
+    else if (e.type === 'claim') { banner('Nieuw gebied', e.text, 3.5); sfx.goal(); save(); }
+    else if (e.type === 'conquer') { banner('De Rode Manen zijn verslagen', e.text, 6); sfx.chapter(); setTimeout(() => sfx.roar(), 900); save(); }
     else if (e.type === 'lost') { banner('', e.text, 4); }
     else if (e.type === 'hurt') { sfx.hit(); }
     else if (e.type === 'hit') { sfx.hit(); if (!e.quiet) banner('', e.text, 1.2); }
@@ -214,13 +226,13 @@ function handleEvents() {
 const SAVE = 'lion3d-save-v1';
 function save() {
   if (!G.started || G.dead || P.duel) return; const p = G.player;
-  try { localStorage.setItem(SAVE, JSON.stringify({ v: 1, time: G.time, day: G.day, chapter: G.chapter, done: G.goals.filter(g => g.done).map(g => g.id), chapterDone: G.chapterDone, kills: G.kills, wind: G.wind.ang, p: { x: p.x, z: p.z, h: p.h, hunger: p.hunger, thirst: p.thirst, health: p.health, stamina: p.stamina }, pride: { owned: P.owned, band: P.band, food: P.food, follow: P.follow, kingGone: P.kingGone } })); } catch (e) { }
+  try { localStorage.setItem(SAVE, JSON.stringify({ v: 1, time: G.time, day: G.day, chapter: G.chapter, done: G.goals.filter(g => g.done).map(g => g.id), chapterDone: G.chapterDone, kills: G.kills, wind: G.wind.ang, p: { x: p.x, z: p.z, h: p.h, hunger: p.hunger, thirst: p.thirst, health: p.health, stamina: p.stamina }, pride: { owned: P.owned, band: P.band, food: P.food, follow: P.follow, kingGone: P.kingGone }, realm: saveRealm() })); } catch (e) { }
 }
 function load() {
   let s; try { s = JSON.parse(localStorage.getItem(SAVE)); } catch (e) { } if (!s || s.v !== 1) return false;
   const p = G.player; G.time = s.time; G.day = s.day; G.kills = s.kills; G.wind.ang = s.wind || 0; Object.assign(p, s.p);
   setChapter(s.chapter, true); for (const g of G.goals) if (s.done.includes(g.id)) g.done = true; G.chapterDone = s.chapterDone;
-  Object.assign(P, s.pride); P.day = G.day;
+  Object.assign(P, s.pride); P.day = G.day; loadRealm(s.realm);
   if (P.owned || P.kingGone) { P.kingGone = true; P.king.A.root.visible = false; for (const l of P.lions) { l.x = p.x + Math.cos(l.i) * 6; l.z = p.z + Math.sin(l.i) * 6; } }
   cam.x = p.x; cam.z = p.z; return true;
 }
@@ -244,7 +256,7 @@ function frame(dt) {
   const sdt = dt * (G.slow > 0 ? 0.3 : 1);
   if (!paused) {
     update(sdt, inp, cam);
-    inp.stalkToggle = inp.leapPressed = inp.actPressed = inp.restToggle = inp.followToggle = false;
+    inp.stalkToggle = inp.leapPressed = inp.actPressed = inp.restToggle = inp.followToggle = inp.roarPressed = inp.markPressed = false;
     T += sdt;
     handleEvents();
     // stof bij rennen
@@ -281,7 +293,7 @@ function loop(now) {
   if (fpsAcc > 2) { const fps = fpsN / fpsAcc; fpsNow = fps; window.LION.fps = fps; fpsAcc = 0; fpsN = 0; if (fps < 28) lowT++; else lowT = 0; if (lowT >= 2) { lowT = 0; const gi = grass.mesh.geometry; if (gi.instanceCount > 20000) gi.instanceCount = Math.max(20000, gi.instanceCount * 0.75 | 0); else if (renderer.getPixelRatio() > 1) { renderer.setPixelRatio(1); resize(); } } }
   requestAnimationFrame(loop);
 }
-window.LION = { G, W, P, cam, frame, update, save, load, setChapter, start, inp, keys, sky, renderer, scene, camera, THREE, setPaused: (v) => { paused = v; } };
+window.LION = { G, W, P, RL, cam, frame, update, save, load, setChapter, start, inp, keys, sky, renderer, scene, camera, THREE, setPaused: (v) => { paused = v; } };
 frame(0.016);
 $('load').style.opacity = 0; setTimeout(() => $('load').remove(), 700);
 if (!qs.get('manual')) requestAnimationFrame((t) => { last = t; loop(t); });

@@ -61,6 +61,33 @@ const motes = (() => {
   const p = new THREE.Points(g, m); p.frustumCulled = false; scene.add(p); return m;
 })();
 
+// ---------- minimap ----------
+let miniT = 0;
+(() => {
+  const c = $('miniB'), g = c.getContext('2d'), im = g.createImageData(176, 176), d = im.data, t = maps.tint;
+  for (let j = 0; j < 176; j++) for (let i = 0; i < 176; i++) {
+    const x = -W.HALF + (i + 0.5) / 176 * W.SIZE, z = -W.HALF + (j + 0.5) / 176 * W.SIZE, h = W.heightAt(x, z), k = (j * 176 + i) * 4;
+    const ti = (Math.min(W.MAPN - 1, (j + 0.5) / 176 * W.MAPN | 0) * W.MAPN + Math.min(W.MAPN - 1, (i + 0.5) / 176 * W.MAPN | 0)) * 4;
+    let r = t[ti] * 0.62, gg = t[ti + 1] * 0.62, b = t[ti + 2] * 0.62; const rk = W.rockAt(x, z);
+    if (rk > 0.3) { r = 120; gg = 108; b = 96; }
+    if (h < 0.0) { r = 52; gg = 118; b = 150; } else if (h < 0.5) { r = 150; gg = 132; b = 96; }
+    d[k] = r; d[k + 1] = gg; d[k + 2] = b; d[k + 3] = 255;
+  }
+  g.putImageData(im, 0, 0); g.fillStyle = 'rgba(40,62,28,0.75)';
+  for (const tr of W.trees) g.fillRect((tr.x + W.HALF) / W.SIZE * 176 - 0.6, (tr.z + W.HALF) / W.SIZE * 176 - 0.6, 1.3, 1.3);
+})();
+function drawMini() {
+  const g = $('miniO').getContext('2d'), S = 352, m = (v) => (v + W.HALF) / W.SIZE * S, p = G.player;
+  g.clearRect(0, 0, S, S); g.lineWidth = 2;
+  for (const hd of G.herds) { if (!hd.known) continue; g.fillStyle = { zebra: '#ffffff', gnoe: '#4a403a', gazelle: '#f0a04a' }[hd.kind]; g.strokeStyle = 'rgba(0,0,0,0.75)'; g.beginPath(); g.arc(m(hd.x), m(hd.z), 6, 0, 6.3); g.fill(); g.stroke(); }
+  g.strokeStyle = '#c0392b'; g.lineWidth = 3; for (const c of G.carcasses) if (c.meat > 0) { const x = m(c.x), y = m(c.z); g.beginPath(); g.moveTo(x - 5, y - 5); g.lineTo(x + 5, y + 5); g.moveTo(x + 5, y - 5); g.lineTo(x - 5, y + 5); g.stroke(); }
+  if (G.chapter >= 2) { const x = m(P.den.x), y = m(P.den.z); g.fillStyle = '#e8c27a'; g.strokeStyle = '#000'; g.lineWidth = 2; g.beginPath(); g.moveTo(x, y - 9); g.lineTo(x + 8, y + 6); g.lineTo(x - 8, y + 6); g.closePath(); g.fill(); g.stroke(); }
+  // wind
+  g.strokeStyle = 'rgba(255,255,255,0.5)'; g.lineWidth = 2; const wx = 30, wy = 30; g.beginPath(); g.moveTo(wx - G.wind.x * 14, wy - G.wind.z * 14); g.lineTo(wx + G.wind.x * 14, wy + G.wind.z * 14); g.lineTo(wx + G.wind.x * 14 - (G.wind.x * 0.8 + G.wind.z * 0.6) * 9, wy + G.wind.z * 14 - (G.wind.z * 0.8 - G.wind.x * 0.6) * 9); g.stroke();
+  // jij
+  g.save(); g.translate(m(p.x), m(p.z)); g.rotate(p.h + Math.PI / 2); g.fillStyle = '#ffd36b'; g.strokeStyle = '#000'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(0, -13); g.lineTo(9, 10); g.lineTo(0, 5); g.lineTo(-9, 10); g.closePath(); g.fill(); g.stroke(); g.restore();
+}
+
 // ---------- nabewerking ----------
 const Grade = {
   uniforms: { tDiffuse: { value: null }, uNight: { value: 0 }, uWarm: { value: 0 }, uHurt: { value: 0 } },
@@ -118,9 +145,9 @@ window.addEventListener('keydown', (e) => {
   if (e.repeat) { if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault(); return; }
   keys[e.code] = true;
   if (!G.started) { if (e.code === 'Enter') start(!!localStorage.getItem(SAVE)); return; }
-  if (e.code === 'KeyC' || e.code === 'ControlLeft') inp.stalkToggle = true;
+  if (e.code === 'KeyC' || e.code === 'ControlLeft' || e.code === 'ControlRight') inp.stalkToggle = true;
   if (e.code === 'Space') { inp.leapPressed = true; e.preventDefault(); }
-  if (e.code === 'KeyE') inp.actPressed = true;
+  if (e.code === 'KeyE' || e.code === 'Enter' || e.code === 'NumpadEnter') inp.actPressed = true;
   if (e.code === 'KeyZ') inp.restToggle = true;
   if (e.code === 'KeyF') inp.followToggle = true;
   if (e.code === 'KeyR' && !G.dead) { sfx.roar(); G.shake = 0.3; for (const q of G.prey) if (Math.hypot(q.x - G.player.x, q.z - G.player.z) < 90) q.alert = Math.min(1, q.alert + 0.7); }
@@ -150,8 +177,9 @@ function groundUnderMouse() {
 }
 function readInput(dt) {
   let f = 0, s = 0;
-  if (keys.KeyW || keys.ArrowUp) f += 1; if (keys.KeyS || keys.ArrowDown) f -= 1; if (keys.KeyD) s += 1; if (keys.KeyA) s -= 1;
-  if (keys.ArrowLeft) cam.tyaw += dt * 1.6; if (keys.ArrowRight) cam.tyaw -= dt * 1.6;
+  if (keys.ArrowUp) f += 1; if (keys.ArrowDown) f -= 1; if (keys.ArrowRight) s += 1; if (keys.ArrowLeft) s -= 1;
+  if (keys.KeyA) cam.tyaw += dt * 1.7; if (keys.KeyD) cam.tyaw -= dt * 1.7;
+  if (keys.KeyW) cam.tdist = clamp(cam.tdist * (1 - dt * 1.2), 10, 85); if (keys.KeyS) cam.tdist = clamp(cam.tdist * (1 + dt * 1.2), 10, 85);
   // vooruit = van de camera af
   const fx = -Math.cos(cam.yaw), fz = -Math.sin(cam.yaw), rx = -fz, rz = fx;
   inp.mx = fx * f + rx * s; inp.mz = fz * f + rz * s;
@@ -239,8 +267,9 @@ function frame(dt) {
   const mu = motes.uniforms; mu.uF.value.copy(focus); mu.uT.value = T; mu.uW.value.set(G.wind.x, G.wind.z); mu.uA.value = 0.25 + 0.75 * sky.dayF; mu.uS.value = renderer.getPixelRatio();
   grade.uniforms.uNight.value = 1 - sky.dayF; grade.uniforms.uWarm.value = sky.duskF; grade.uniforms.uHurt.value = G.player.health < 35 ? 0.5 - G.player.health / 70 : 0;
   // geluid
-  ambience('savanne_dag', 0.5 * sky.dayF); ambience('savanne_nacht', 0.55 * (1 - sky.dayF));
-  if (G.pointer) { const dx = G.pointer.x - cam.x, dz = G.pointer.z - cam.z, d = Math.hypot(dx, dz) || 1, fx = -Math.cos(cam.yaw), fz = -Math.sin(cam.yaw); const sx = (dx * -fz + dz * fx) / d, sy = -(dx * fx + dz * fz) / d, rad = Math.min(window.innerWidth, window.innerHeight) * 0.34; G.pointer.sx = window.innerWidth / 2 + sx * rad; G.pointer.sy = window.innerHeight / 2 + sy * rad; G.pointer.deg = Math.atan2(sx, -sy) * 180 / Math.PI; G.pointer.d = Math.hypot(G.pointer.x - G.player.x, G.pointer.z - G.player.z); }
+  ambience('savanne_dag', 0.14 * sky.dayF); ambience('savanne_nacht', 0.16 * (1 - sky.dayF));
+  for (const q of G.pointers) { const dx = q.x - cam.x, dz = q.z - cam.z, d = Math.hypot(dx, dz) || 1, fx = -Math.cos(cam.yaw), fz = -Math.sin(cam.yaw); const sx = (dx * -fz + dz * fx) / d, sy = -(dx * fx + dz * fz) / d, rad = Math.min(window.innerWidth, window.innerHeight) * (q.prey ? 0.27 : 0.36); q.sx = window.innerWidth / 2 + sx * rad; q.sy = window.innerHeight / 2 + sy * rad; q.deg = Math.atan2(sx, -sy) * 180 / Math.PI; q.d = Math.hypot(q.x - G.player.x, q.z - G.player.z); }
+  miniT -= dt; if (miniT <= 0 && G.started && !photo) { miniT = 0.2; drawMini(); }
   if (!photo && G.started) { updateHud(dt, project); setWind((Math.atan2(G.wind.z, G.wind.x) - (cam.yaw + Math.PI)) * 180 / Math.PI + 90); }
   composer.render();
 }

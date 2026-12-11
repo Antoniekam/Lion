@@ -9,7 +9,7 @@ export const G = {
   time: 7.6, day: 1, wind: { ang: 0.8, x: 1, z: 0, str: 1 }, heat: 0, shade: false, night: false,
   player: null, prey: [], herds: [], carcasses: [], events: [], fx: [], slow: 0, shake: 0, dead: false,
   stealth: 0, spotted: false, hint: null, goals: [], chapterDone: false, kills: 0, started: false,
-  chapter: 1, chapterName: 'Zwerver', marks: [], pointer: null, hooks: {}, info: '',
+  chapter: 1, chapterName: 'Zwerver', marks: [], pointers: [], hooks: {}, info: '', scent: null,
 };
 const DEADINP = { mx: 0, mz: 0 };
 export const emit = (type, text, o) => G.events.push({ type, text, ...o });
@@ -20,7 +20,7 @@ export function initGame(scene) {
   scene.add(A.root);
   G.player = { A, x: W.spawn.x, z: W.spawn.z, y: 0, h: 0.6, vx: 0, vz: 0, speed: 0, mode: 'idle', stalk: false, stamina: 100, hunger: 58, thirst: 52, health: 100, cd: 0, leap: null, lock: 0, act: null, tired: false, inWater: false, kills: 0 };
   // kuddes
-  const plan = [['zebra', 4, 6, 9], ['gnoe', 4, 7, 12], ['gazelle', 5, 6, 10]];
+  const plan = [['zebra', 5, 6, 9], ['gnoe', 5, 7, 12], ['gazelle', 7, 6, 10]];
   let seed = 10;
   for (const [kind, n, lo, hi] of plan) for (let i = 0; i < n; i++) {
     let x, z, g = 0;
@@ -211,13 +211,13 @@ function updatePrey(q, dt, cam) {
   let mode = 'idle';
   if (d < 130 && !G.dead) {
     const cover = W.coverAt(p.x, p.z);
-    let v = p.stalk ? 0.36 : p.speed > 7 ? 1.75 : p.speed > 0.5 ? 1 : 0.6;
+    let v = p.stalk ? 0.3 : p.speed > 7 ? 1.75 : p.speed > 0.5 ? 1 : 0.6;
     if (p.act === 'rest') v = 0.3;
     v *= 1 - cover * (p.stalk ? 0.5 : 0.2); if (G.night) v *= 0.62;
     const face = Math.cos(angDiff(q.h + q.look, Math.atan2(dz, dx)));
     v *= q.state === 'graze' ? 0.72 : 1; v *= face < -0.3 ? 0.6 : 1;
     const range = 44 * v;
-    let rate = d < range ? (1 - d / range) * 1.25 + 0.12 : 0;
+    let rate = d < range ? (1 - d / range) * 1.0 + 0.1 : 0;
     // geur: de wind draagt jouw geur naar de prooi
     const dot = (-dx * G.wind.x - dz * G.wind.z) / (d || 1), sr = 34;
     if (dot > 0.55 && d < sr) rate += (1 - d / sr) * 0.75 * (dot - 0.55) / 0.45;
@@ -290,7 +290,16 @@ export function update(dt, inp, cam) {
   G.wind.ang += (Math.sin(G.time * 1.7 + G.day) * 0.02 + 0.004) * dt * tscale;
   G.wind.x = Math.cos(G.wind.ang); G.wind.z = Math.sin(G.wind.ang);
   if (G.started) updatePlayer(dt, inp);
-  if (G.hooks.update) G.hooks.update(dt, inp, tscale);
+  if (G.hooks.update) G.hooks.update(dt, inp, tscale); else G.pointers.length = 0;
+  // geur: je ruikt kuddes in de buurt, en van veel verder als de wind van hen naar jou waait
+  let sb = null, sd = 1e9;
+  for (const hd of G.herds) {
+    if (!hd.members.length) { hd.known = false; continue; }
+    const dx = p.x - hd.x, dz = p.z - hd.z, d = Math.hypot(dx, dz) || 1, up = (dx * G.wind.x + dz * G.wind.z) / d;
+    hd.known = d < (up > 0.35 ? 700 : 330); if (hd.known && d < sd) { sd = d; sb = hd; }
+  }
+  G.scent = sb;
+  if (sb && sd > 40 && G.started && !G.dead) G.pointers.push({ x: sb.x, z: sb.z, prey: true, label: { zebra: "Geur: zebra's", gnoe: 'Geur: gnoes', gazelle: 'Geur: gazelles' }[sb.kind] });
   for (const h of G.herds) updateHerd(h, dt);
   let st = 0;
   for (let i = G.prey.length - 1; i >= 0; i--) { const q = G.prey[i]; updatePrey(q, dt, cam); if (q.state !== 'down' && q.vis) st = Math.max(st, q.state === 'flee' ? 1 : q.alert); }

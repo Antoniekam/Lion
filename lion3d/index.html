@@ -27,8 +27,10 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
 #duel i{display:block;height:10px;border-radius:5px;background:rgba(255,255,255,.12);overflow:hidden}
 #duel b{display:block;height:100%;background:linear-gradient(90deg,#b8362e,#e2594a);transition:width .15s}
 #duel #dk b{background:linear-gradient(90deg,#8a5a1c,#e8b25a)}
-#ptr{position:absolute;left:0;top:0;display:none;text-align:center;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--gold);text-shadow:0 1px 5px #000;transform:translate(-50%,-50%)}
-#ptr svg{display:block;margin:0 auto 2px;width:26px;height:26px;filter:drop-shadow(0 1px 3px #000)}
+.ptr{position:absolute;left:0;top:0;display:none;text-align:center;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--gold);text-shadow:0 1px 5px #000;transform:translate(-50%,-50%)}
+.ptr.prey{color:#f4ead8}
+.ptr.prey path{fill:#f4ead8}
+.ptr svg{display:block;margin:0 auto 2px;width:26px;height:26px;filter:drop-shadow(0 1px 3px #000)}
 #clock{right:20px;top:20px;padding:10px 14px;display:flex;gap:14px;align-items:center}
 #clock .t{font:400 22px/1 Georgia,serif}
 #clock .d{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--gold);margin-bottom:4px}
@@ -36,7 +38,9 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
 #wind svg{position:absolute;inset:0;width:100%;height:100%}
 #wind span{position:absolute;left:50%;bottom:-17px;transform:translateX(-50%);font-size:10px;letter-spacing:.12em;text-transform:uppercase;opacity:.75}
 #clock{padding-bottom:22px}
-#heat{position:absolute;right:20px;top:112px;padding:7px 12px;font-size:13px;display:none}
+#heat{position:static;padding:7px 14px;font-size:13px;display:none}
+#mini{right:20px;top:116px;padding:7px;width:190px;height:190px}
+#mini canvas{position:absolute;left:7px;top:7px;width:176px;height:176px;border-radius:6px}
 #stats{left:20px;bottom:20px;padding:12px 14px;width:270px}
 .bar{display:grid;grid-template-columns:92px 1fr;align-items:center;gap:8px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;margin:6px 0}
 .bar i{display:block;height:9px;border-radius:5px;background:rgba(255,255,255,.12);overflow:hidden}
@@ -85,20 +89,21 @@ button.go:hover{filter:brightness(1.08)}
   <div id="hurt"></div>
   <div id="goals" class="panel"><h2 id="chapN">Hoofdstuk 1</h2><h1 id="chapT">Zwerver</h1><ul id="goalL"></ul><div id="info"></div></div>
   <div id="clock" class="panel"><div><div class="d" id="dayN">Dag 1</div><div class="t" id="time">06:30</div></div><div id="wind"><svg viewBox="-23 -23 46 46"><g id="windA"><path d="M0 -15 L6 2 L1.6 0 L1.6 15 L-1.6 15 L-1.6 0 L-6 2 Z" fill="#e8c27a"/></g></svg><span>Wind</span></div></div>
-  <div id="heat" class="panel">Middaghitte: zoek schaduw</div>
   <div id="stats" class="panel">
     <div class="bar" id="b-hp"><span>Gezondheid</span><i><b></b></i></div>
     <div class="bar" id="b-food"><span>Voedsel</span><i><b></b></i></div>
     <div class="bar" id="b-water"><span>Water</span><i><b></b></i></div>
     <div class="bar" id="b-en"><span>Energie</span><i><b></b></i></div>
   </div>
+  <div id="mini" class="panel"><canvas id="miniB" width="176" height="176"></canvas><canvas id="miniO" width="352" height="352"></canvas></div>
   <div id="center">
+    <div id="heat" class="panel">Middaghitte: zoek schaduw</div>
     <div id="hint" class="panel"></div>
     <div id="stance" class="panel"><span id="stanceTxt">Lopen</span><div id="eye"><b></b></div><span id="stealthTxt">Onopgemerkt</span></div>
   </div>
-  <div id="keys" class="panel"><span><kbd>WASD</kbd>lopen</span><span><kbd>Shift</kbd>sprint</span><span><kbd>C</kbd>sluipen</span><span><kbd>Spatie</kbd>sprong</span><span><kbd>E</kbd>eten/drinken</span><span><kbd>Z</kbd>rusten</span><span><kbd>R</kbd>brul</span><span><kbd>F</kbd>troep</span><span><kbd>←</kbd><kbd>→</kbd>camera</span><span><kbd>muiswiel</kbd>zoom</span></div>
+  <div id="keys" class="panel"><span><kbd>pijltjes</kbd>lopen</span><span><kbd>Shift</kbd>sprint</span><span><kbd>C</kbd>sluipen</span><span><kbd>Spatie</kbd>sprong</span><span><kbd>E</kbd>of<kbd style="margin-left:4px">Enter</kbd>eten, drinken</span><span><kbd>Z</kbd>rusten</span><span><kbd>R</kbd>brul</span><span><kbd>F</kbd>troep</span><span><kbd>A</kbd><kbd>D</kbd>camera draaien</span><span><kbd>W</kbd><kbd>S</kbd>zoom</span></div>
   <div id="duel" class="panel"><div class="row" id="dp"><span>Jij</span><i><b></b></i></div><div class="row" id="dk"><span>Koning</span><i><b></b></i></div></div>
-  <div id="ptr"><svg viewBox="-13 -13 26 26"><path id="ptrA" d="M0 -11 L7 6 L0 2 L-7 6 Z" fill="#e8c27a"/></svg><span id="ptrL"></span></div>
+  <div id="ptrs"></div>
   <div id="banner"><div class="b"></div><div class="a"></div></div>
   <div id="marks"></div>
 </div>

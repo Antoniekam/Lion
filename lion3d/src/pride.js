@@ -143,7 +143,7 @@ function updateLioness(l, dt, tgt, n) {
 }
 
 function updatePride(dt, inp, tscale) {
-  const p = G.player, k = P.king; G.marks.length = 0; G.pointer = null;
+  const p = G.player, k = P.king; G.marks.length = 0; G.pointers.length = 0;
   if (P.lost > 0) P.lost -= dt;
   const dk = Math.hypot(k.x - p.x, k.z - p.z), dd = Math.hypot(P.den.x - p.x, P.den.z - p.z);
   // hoofdstukken
@@ -151,9 +151,9 @@ function updatePride(dt, inp, tscale) {
   if (G.chapter === 2) {
     if (dd < 60) goal('find'); if (G.kills >= 3) goal('strong');
     const g = G.goals.find(o => o.id === 'strong'); if (g && !g.done) g.text = 'Word sterker: vang 3 prooien (' + Math.min(3, G.kills) + '/3)';
-    if (dd > 45 && !P.duel) G.pointer = { x: P.den.x, z: P.den.z, label: 'Troep' };
+    if (dd > 45 && !P.duel) G.pointers.push({ x: P.den.x, z: P.den.z, label: 'Troep' });
   }
-  if (G.chapter >= 3 && P.owned && dd > 60) G.pointer = { x: P.den.x, z: P.den.z, label: 'Hol' };
+  if (G.chapter >= 3 && P.owned && dd > 60) G.pointers.push({ x: P.den.x, z: P.den.z, label: 'Hol' });
   if (inp.followToggle && P.owned) { P.follow = !P.follow; emit('info', P.follow ? 'De troep volgt je' : 'De troep blijft bij het hol'); }
   // koning
   if (!P.kingGone) {

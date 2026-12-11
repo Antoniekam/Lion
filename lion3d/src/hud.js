@@ -2,8 +2,9 @@
 import { G, hourStr } from './game.js';
 import { P } from './pride.js';
 const $ = (id) => document.getElementById(id);
-let bannerT = 0, lastGoals = '', marks = [], lastInfo = null;
+let bannerT = 0, lastGoals = '', marks = [], lastInfo = null, ptrs = [];
 export function initHud() {
+  const pc = $('ptrs'); for (let i = 0; i < 3; i++) { const d = document.createElement('div'); d.className = 'ptr'; d.innerHTML = '<svg viewBox="-13 -13 26 26"><path d="M0 -11 L7 6 L0 2 L-7 6 Z" fill="#e8c27a"/></svg><span></span>'; pc.appendChild(d); ptrs.push(d); }
   const m = $('marks'); for (let i = 0; i < 10; i++) { const d = document.createElement('div'); d.className = 'mark'; m.appendChild(d); marks.push(d); }
 }
 export function banner(small, big, dur = 3.2) { $('banner').children[0].textContent = small; $('banner').children[1].textContent = big; $('banner').style.opacity = 1; bannerT = dur; }
@@ -16,7 +17,7 @@ export function updateHud(dt, project) {
   $('chapN').textContent = 'Hoofdstuk ' + G.chapter; $('chapT').textContent = G.chapterName;
   if (G.info !== lastInfo) { lastInfo = G.info; $('info').textContent = G.info; $('info').style.display = G.info ? 'block' : 'none'; }
   const du = $('duel'); if (P.duel) { du.style.display = 'block'; $('dp').querySelector('b').style.width = Math.max(0, p.health) + '%'; $('dk').querySelector('b').style.width = Math.max(0, P.king.hp) + '%'; } else du.style.display = 'none';
-  const pt = $('ptr'); if (G.pointer && G.pointer.sx !== undefined) { pt.style.display = 'block'; pt.style.left = G.pointer.sx + 'px'; pt.style.top = G.pointer.sy + 'px'; $('ptrA').setAttribute('transform', 'rotate(' + G.pointer.deg.toFixed(0) + ')'); $('ptrL').textContent = G.pointer.label + ' ' + Math.round(G.pointer.d) + ' m'; } else pt.style.display = 'none';
+  for (let i = 0; i < ptrs.length; i++) { const q = G.pointers[i], e = ptrs[i]; if (q && q.sx !== undefined) { e.style.display = 'block'; e.style.left = q.sx + 'px'; e.style.top = q.sy + 'px'; e.classList.toggle('prey', !!q.prey); e.firstChild.firstChild.setAttribute('transform', 'rotate(' + q.deg.toFixed(0) + ')'); e.lastChild.textContent = q.label + ' ' + Math.round(q.d) + ' m'; } else e.style.display = 'none'; }
   if (gs !== lastGoals) { lastGoals = gs; $('goalL').innerHTML = G.goals.map(g => `<li class="${g.done ? 'done' : ''}">${g.text}</li>`).join(''); }
   $('stanceTxt').textContent = p.act === 'rest' ? 'Rusten' : p.act === 'eat' ? 'Eten' : p.act === 'drink' ? 'Drinken' : p.stalk ? 'Sluipen' : p.speed > 7 ? 'Sprint' : p.tired ? 'Buiten adem' : 'Lopen';
   const s = G.stealth, eb = $('eye').firstChild; eb.style.width = (s * 100) + '%'; eb.style.background = s >= 1 ? '#ff6b4a' : s > 0.38 ? '#f0a04a' : '#e8c27a';

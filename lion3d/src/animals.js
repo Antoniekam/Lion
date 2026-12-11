@@ -85,16 +85,20 @@ function stripeTexture() {
 let _stripe = null;
 const mats = {};
 function matFor(key, o) {
-  if (!mats[key]) mats[key] = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0, ...o });
+  if (!mats[key]) {
+    const m = mats[key] = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, metalness: 0, ...o });
+    // zachte lichtrand: vacht licht op langs de contouren
+    m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', 'float rimF = pow(1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), 2.2);\noutgoingLight += outgoingLight * rimF * 0.3;\n#include <opaque_fragment>'); };
+  }
   return mats[key];
 }
 
 // ---------- soorten ----------
-const TAWNY = [0.76, 0.61, 0.41], CREAM = [0.93, 0.86, 0.72], DARK = [0.16, 0.11, 0.08];
+const TAWNY = [0.71, 0.55, 0.35], CREAM = [0.93, 0.86, 0.72], DARK = [0.16, 0.11, 0.08];
 export const SPECIES = {
   leeuw: {
-    name: 'Leeuw', L: 1.25, sh: 1.12, hp: 1.06, chestW: 0.27, chestH: 0.33, bellyW: 0.25, bellyH: 0.26, hipW: 0.25, hipH: 0.27,
-    neckLen: 0.34, neckAng: 0.42, neckR0: 0.2, neckR1: 0.165, legF: [0.115, 0.075, 0.06], legH: [0.16, 0.085, 0.058], paw: 0.095,
+    name: 'Leeuw', L: 1.3, sh: 1.12, hp: 1.05, chestW: 0.27, chestH: 0.35, bellyW: 0.235, bellyH: 0.235, hipW: 0.25, hipH: 0.265,
+    neckLen: 0.34, neckAng: 0.42, neckR0: 0.2, neckR1: 0.165, legF: [0.125, 0.082, 0.064], legH: [0.165, 0.088, 0.06], paw: 0.105,
     tail: 0.95, tuft: 0.07, base: TAWNY, belly: CREAM, dark: DARK, head: 'kat', mane: true, walk: 1.5, run: 13.5, stride: [1.25, 3.6],
   },
   leeuwin: {
@@ -131,7 +135,7 @@ export function makeAnimal(kind, seed = 1) {
     if (S.stripes) return up < -0.75 ? [0.96, 0.94, 0.9] : [1, 1, 1];
     return up < 0 ? mix3(base, belly, smooth(-up * 1.5 - 0.3)) : mix3(base, mulc(base, 0.84), up);
   };
-  const legCol = (u, up) => (S.hoof && u > 0.9) ? dark : (S.stripes ? [1, 1, 1] : S.band ? mix3(base, belly, 0.25) : S.kindDarkLegs ? dark : mix3(base, belly, 0.15 + u * 0.2));
+  const legCol = (u, up) => (S.hoof && u > 0.9) ? dark : (S.stripes ? [1, 1, 1] : S.band ? mix3(base, belly, 0.25) : S.head === 'kat' ? mix3(mulc(base, 0.98), belly, clamp(u * 0.5 - 0.15, 0, 0.3)) : mix3(base, belly, 0.15 + u * 0.2));
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
   const hipX = -S.L / 2, shX = S.L / 2, topH = S.hp + 0.03, topS = S.sh + 0.06;
   const hipC = topH - S.hipH, shC = topS - S.chestH, midC = lerp(topH, topS, 0.5) - 0.02 - S.bellyH;
@@ -156,22 +160,58 @@ export function makeAnimal(kind, seed = 1) {
   const extra = [];   // losse onderdelen zonder patroon
   let jawY = -0.05, headLen = 0.4;
   if (S.head === 'kat') {
-    const k = S.neckR1 / 0.165, face = mix3(base, belly, 0.25);
-    add(head, loft([{ x: -0.13 * k, y: 0, w: 0.12 * k, h: 0.13 * k }, { x: 0.0, y: 0.025 * k, w: 0.172 * k, h: 0.168 * k }, { x: 0.15 * k, y: 0.01 * k, w: 0.15 * k, h: 0.135 * k }, { x: 0.25 * k, y: -0.035 * k, w: 0.1 * k, h: 0.09 * k }, { x: 0.36 * k, y: -0.05 * k, w: 0.088 * k, h: 0.078 * k }, { x: 0.405 * k, y: -0.055 * k, w: 0.05 * k, h: 0.045 * k }],
-      (u, up) => (u > 0.62 ? (up < -0.1 ? [0.96, 0.92, 0.84] : mix3(face, belly, 0.3)) : (up < -0.3 ? belly : base)), { rs: 12 }), plain);
-    extra.push(blob(0.4 * k, -0.025 * k, 0, 0.03 * k, 0.026 * k, 0.045 * k, [0.12, 0.07, 0.06], 6));
+    const k = S.neckR1 / 0.165 * 1.2, face = mix3(base, belly, 0.3), white = [0.97, 0.94, 0.87], nose = [0.16, 0.09, 0.08];
+    // schedel, snuit met donkere neusrug en lichte wangen
+    add(head, loft([{ x: -0.13 * k, y: 0, w: 0.125 * k, h: 0.135 * k }, { x: 0.0, y: 0.03 * k, w: 0.18 * k, h: 0.172 * k }, { x: 0.13 * k, y: 0.02 * k, w: 0.165 * k, h: 0.145 * k }, { x: 0.23 * k, y: -0.03 * k, w: 0.118 * k, h: 0.1 * k }, { x: 0.34 * k, y: -0.05 * k, w: 0.105 * k, h: 0.088 * k }, { x: 0.4 * k, y: -0.058 * k, w: 0.07 * k, h: 0.06 * k }, { x: 0.42 * k, y: -0.06 * k, w: 0.02 * k, h: 0.02 * k }],
+      (u, up, sd) => { if (u > 0.55) { if (up < -0.15) return white; if (up > 0.45 && Math.abs(sd) < 0.6) return mix3(base, [0.5, 0.36, 0.22], 0.55); return face; } return up < -0.35 ? belly : mix3(base, mulc(base, 0.9), clamp(up, 0, 1)); }, { rs: 16, sub: 6 }), plain);
+    extra.push(blob(0.415 * k, -0.035 * k, 0, 0.032 * k, 0.03 * k, 0.05 * k, nose, 8));
+    extra.push(blob(0.3 * k, -0.115 * k, 0, 0.085 * k, 0.035 * k, 0.065 * k, white, 8));
     for (const s of [-1, 1]) {
-      extra.push(blob(0.175 * k, 0.07 * k, s * 0.092 * k, 0.022 * k, 0.02 * k, 0.018 * k, [0.1, 0.07, 0.03], 6));
-      const e = s < 0 ? earL : earR; e.position.set(-0.01 * k, 0.15 * k, s * 0.125 * k);
-      add(e, mergeGeometries([blob(0, 0.03 * k, 0, 0.03 * k, 0.055 * k, 0.05 * k, mulc(base, 0.95), 6), blob(0.012 * k, 0.03 * k, 0, 0.02 * k, 0.04 * k, 0.035 * k, [0.25, 0.17, 0.12], 6)]), plain);
+      extra.push(blob(0.345 * k, -0.068 * k, s * 0.05 * k, 0.062 * k, 0.046 * k, 0.052 * k, white, 8));     // snorkussen
+      extra.push(blob(0.165 * k, 0.085 * k, s * 0.105 * k, 0.03 * k, 0.026 * k, 0.022 * k, [0.1, 0.06, 0.04], 8));   // oogrand
+      extra.push(blob(0.178 * k, 0.085 * k, s * 0.112 * k, 0.02 * k, 0.019 * k, 0.016 * k, [0.85, 0.6, 0.18], 8));    // oog
+      extra.push(blob(0.19 * k, 0.085 * k, s * 0.118 * k, 0.009 * k, 0.012 * k, 0.008 * k, [0.03, 0.02, 0.02], 6));
+      extra.push(blob(0.14 * k, 0.125 * k, s * 0.085 * k, 0.06 * k, 0.03 * k, 0.045 * k, mulc(base, 0.93), 8));        // wenkbrauwboog
+      const e = s < 0 ? earL : earR; e.position.set(-0.03 * k, 0.16 * k, s * 0.13 * k);
+      add(e, mergeGeometries([blob(0, 0.035 * k, 0, 0.028 * k, 0.06 * k, 0.055 * k, mulc(base, 0.95), 8), blob(0.014 * k, 0.035 * k, 0, 0.018 * k, 0.042 * k, 0.038 * k, [0.3, 0.2, 0.15], 8), blob(-0.018 * k, 0.04 * k, 0, 0.014 * k, 0.045 * k, 0.045 * k, [0.12, 0.08, 0.06], 8)]), plain);
       head.add(e);
     }
-    headLen = 0.4 * k; jawY = -0.1 * k;
+    headLen = 0.42 * k; jawY = -0.1 * k;
+    // spieren: schouders en dijen
+    const mus = [];
+    for (const s of [-1, 1]) {
+      mus.push(blob(shX - 0.1, shC + S.chestH * 0.1, s * S.chestW * 0.74, S.chestW * 0.7, S.chestH * 0.82, S.chestW * 0.42, mulc(base, 0.98), 10));
+      mus.push(blob(hipX + 0.1, hipC - S.hipH * 0.15, s * S.hipW * 0.72, S.hipW * 0.85, S.hipH * 0.95, S.hipW * 0.42, mulc(base, 0.98), 10));
+    }
+    add(body, mergeGeometries(mus), plain);
     if (S.mane) {
-      const m1 = [0.62, 0.40, 0.17], m2 = [0.27, 0.16, 0.08];
-      const mc = (u, up) => mix3(m1, m2, clamp(0.05 + (1 - u) * 0.6 + (up < 0 ? -up * 0.55 : 0) + (nzA.n2(u * 14, up * 6) - 0.5) * 0.7, 0, 1));
-      add(neck, loft([{ x: -0.42, y: -0.16, w: 0.2, h: 0.22 }, { x: -0.26, y: -0.14, w: 0.33, h: 0.4 }, { x: 0.0, y: -0.07, w: 0.37, h: 0.44 }, { x: nl * 0.75, y: 0.0, w: 0.35, h: 0.38 }, { x: nl + 0.03, y: 0.03, w: 0.25, h: 0.28 }, { x: nl + 0.09, y: 0.03, w: 0.1, h: 0.12 }], mc, { rs: 22, shag: 0.2, sub: 7 }), plain);
-      add(head, loft([{ x: -0.12, y: 0.0, w: 0.22, h: 0.24 }, { x: -0.03, y: 0.0, w: 0.3, h: 0.33 }, { x: 0.06, y: -0.02, w: 0.245, h: 0.27 }, { x: 0.1, y: -0.02, w: 0.16, h: 0.17 }], (u, up) => mix3(m1, [0.74, 0.52, 0.25], clamp(u * 0.9 + (up > 0 ? 0.2 : 0) + (nzA.n2(u * 11, up * 7) - 0.5) * 0.5, 0, 1)), { rs: 22, shag: 0.2, sub: 6 }), plain);
+      const m0 = [0.72, 0.53, 0.29], m1 = [0.47, 0.30, 0.15], m2 = [0.17, 0.10, 0.06];
+      const mcol = (t) => (t < 0.5 ? mix3(m0, m1, t * 2) : mix3(m1, m2, t * 2 - 1));
+      const mc = (u, up) => mcol(clamp(0.2 + (1 - u) * 0.5 + (up < 0 ? -up * 0.45 : 0) + (nzA.n2(u * 14, up * 6) - 0.5) * 0.5, 0, 1));
+      const sec = [{ x: -0.5, y: -0.2, w: 0.16, h: 0.2 }, { x: -0.3, y: -0.17, w: 0.33, h: 0.42 }, { x: 0.0, y: -0.09, w: 0.39, h: 0.48 }, { x: nl * 0.75, y: -0.01, w: 0.37, h: 0.42 }, { x: nl + 0.03, y: 0.03, w: 0.27, h: 0.3 }, { x: nl + 0.09, y: 0.03, w: 0.1, h: 0.12 }];
+      add(neck, loft(sec, mc, { rs: 22, shag: 0.12, sub: 7 }), plain);
+      // losse plukken geven de manen volume en een ruige rand
+      const tufts = [], rr = rng(seed * 31 + 5), q = new THREE.Quaternion(), UPV = new THREE.Vector3(0, 1, 0), dir = new THREE.Vector3();
+      const tuft = (x, y, z, dx, dy, dz, len, rad, c) => {
+        const g = new THREE.ConeGeometry(rad, len, 5, 1); g.translate(0, len * 0.5, 0); dir.set(dx, dy, dz).normalize(); q.setFromUnitVectors(UPV, dir); g.applyQuaternion(q); g.translate(x - dir.x * len * 0.35, y - dir.y * len * 0.35, z - dir.z * len * 0.35);
+        const n = g.attributes.position.count, cl = new Float32Array(n * 3), tip = mulc(c, 0.8);
+        for (let i = 0; i < n; i++) { const t = g.attributes.uv.getY(i) > 0.5 ? c : tip; cl[i * 3] = lin(t[0]); cl[i * 3 + 1] = lin(t[1]); cl[i * 3 + 2] = lin(t[2]); }
+        g.setAttribute('color', new THREE.BufferAttribute(cl, 3)); return g.toNonIndexed();
+      };
+      for (let i = 0; i < 150; i++) {
+        const u = rr(), th = rr() * TAU, f = u * (sec.length - 1), i0 = Math.min(sec.length - 2, f | 0), t = f - i0, A0 = sec[i0], A1 = sec[i0 + 1];
+        const cx = lerp(A0.x, A1.x, t), cy = lerp(A0.y, A1.y, t), w = lerp(A0.w, A1.w, t) * 0.98, h = lerp(A0.h, A1.h, t) * 0.98, cs = Math.cos(th), sn = Math.sin(th);
+        const tone = clamp(0.15 + (1 - u) * 0.55 + (sn < 0 ? -sn * 0.45 : 0) + (rr() - 0.5) * 0.35, 0, 1);
+        tufts.push(tuft(cx, cy + sn * h, cs * w, -0.75 + (rr() - 0.5) * 0.3, sn * 0.5 - 0.35, cs * 0.55, 0.2 + rr() * 0.16, 0.05 + rr() * 0.035, mcol(tone)));
+      }
+      add(neck, mergeGeometries(tufts), plain);
+      // kraag rond het gezicht
+      const ruff = [];
+      for (let i = 0; i < 46; i++) {
+        const th = (i / 46) * TAU + rr() * 0.1, cs = Math.cos(th), sn = Math.sin(th), r1 = 0.2 * k + rr() * 0.03;
+        if (sn > -0.2 || rr() < 0.8) ruff.push(tuft(0.02 * k + rr() * 0.05, 0.02 * k + sn * r1 * 1.05, cs * r1, -1.0, sn * 0.55, cs * 0.6, 0.15 + rr() * 0.08, 0.05 + rr() * 0.02, mcol(clamp(0.05 + (sn < 0 ? -sn * 0.5 : 0) + rr() * 0.25, 0, 1))));
+      }
+      add(head, mergeGeometries(ruff), plain);
     }
   } else {
     // hoefdier: lange kop die schuin omlaag wijst

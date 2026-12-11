@@ -174,7 +174,11 @@ function buildTerrain(){
   const rock=(x,y,s)=>{g.fillStyle='rgba(30,20,10,.2)';g.beginPath();g.ellipse(x+s*.3,y+s*.3,s*.95,s*.7,0,0,TAU);g.fill();
     const gr=g.createLinearGradient(x-s,y-s,x+s,y+s);gr.addColorStop(0,'#bdb1a0');gr.addColorStop(.55,'#8f8272');gr.addColorStop(1,'#5e5448');
     g.fillStyle=gr;g.beginPath();const k=rint(6,9),ro=rnd(0,TAU);for(let j=0;j<k;j++){const a=ro+j/k*TAU,r=s*rnd(.75,1);j?g.lineTo(x+Math.cos(a)*r,y+Math.sin(a)*r*.8):g.moveTo(x+Math.cos(a)*r,y+Math.sin(a)*r*.8)}g.closePath();g.fill();
-    g.strokeStyle='rgba(60,50,40,.35)';g.lineWidth=1;g.beginPath();g.moveTo(x-s*.3,y-s*.1);g.lineTo(x+s*.2,y+s*.25);g.stroke()};
+    g.save();g.clip();g.fillStyle='rgba(235,225,205,.35)';g.beginPath();g.ellipse(x-s*.3,y-s*.35,s*.55,s*.35,-.5,0,TAU);g.fill();
+    for(let i=0;i<s*3;i++){g.fillStyle=Math.random()<.5?'rgba(60,50,40,.25)':'rgba(240,230,210,.25)';g.fillRect(x+rnd(-s,s),y+rnd(-s,s),1.4,1.4)}
+    if(Math.random()<.4){g.fillStyle='rgba(140,150,80,.35)';g.beginPath();g.ellipse(x+s*.3,y+s*.3,s*.35,s*.22,0,0,TAU);g.fill()}g.restore();
+    g.strokeStyle='rgba(50,40,30,.4)';g.lineWidth=1;g.beginPath();g.moveTo(x-s*.3,y-s*.1);g.lineTo(x,y+s*.05);g.lineTo(x+s*.2,y+s*.3);g.stroke();
+    g.strokeStyle='rgba(40,30,20,.35)';g.lineWidth=1.2;g.stroke()};
   // kopjes (rotsheuveltjes) en losse rotsen
   for(let i=0;i<14;i++){const c={x:rnd(300,WORLD-300),y:rnd(300,WORLD-300)};if(!free(c,120))continue;for(let j=0;j<rint(6,12);j++){const a=rnd(0,TAU),r=rnd(0,70);rock(c.x+Math.cos(a)*r,c.y+Math.sin(a)*r*.8,rnd(10,26))}}
   for(let i=0;i<160;i++){const p={x:rnd(60,WORLD-60),y:rnd(60,WORLD-60)};if(free(p,20))rock(p.x,p.y,rnd(3,8))}
@@ -195,7 +199,7 @@ function buildTerrain(){
       for(let j=0;j<6;j++){g.beginPath();g.moveTo(x+rnd(-4,4),y+rnd(-3,3));g.lineTo(x+rnd(-7,7),y-rnd(8,16));g.stroke()}}
   }
   // --- 7. holen: rotsblokken ---
-  for(const Dn of allD)for(let i=0;i<10;i++){const a=rnd(0,TAU),r=rnd(10,60);rock(Dn.x+Math.cos(a)*r,Dn.y+Math.sin(a)*r,rnd(16,32))}
+  for(const Dn of allD)for(let i=0;i<9;i++){const a=rnd(0,TAU),r=rnd(15,62);rock(Dn.x+Math.cos(a)*r,Dn.y+Math.sin(a)*r*.8,rnd(10,22))}
   g.restore();
   // --- seizoenslaag: groen na de regen ---
   greenL=document.createElement('canvas');greenL.width=greenL.height=LR;const gg2=greenL.getContext('2d'),gi=gg2.createImageData(LR,LR),GD=gi.data,s4=rnd(0,999);
@@ -216,10 +220,22 @@ function drawCustom(p,d,dead){if(d.calfOf){ctx.save();ctx.scale(.58,.58);drawCus
   const R=d.r,s=dead?0:Math.hypot(p.vx,p.vy),run=Math.min(1,s/90),lg=Math.sin(p.phase)*run*R*.55,k=d.custom;
   if(k==='giraf'){ctx.fillStyle='rgba(0,0,0,.18)';ell(6,8,R*1.6,R*.8);
     ctx.strokeStyle=d.leg;ctx.lineWidth=R*.16;ctx.lineCap='round';if(dead){line(R*.4,R*.4,R*1.1,R*1.3);line(-R*.6,R*.4,-R*.2,R*1.3)}else for(const[lx,sd,o]of[[R*.55,1,lg],[R*.55,-1,-lg],[-R*.6,1,-lg],[-R*.6,-1,lg]])line(lx,sd*R*.3,lx+o*1.4,sd*R*.62);
-    ctx.strokeStyle=d.tail;ctx.lineWidth=2;line(-R*1.05,0,-R*1.5,Math.sin(time*3+p.phase)*4);
-    ctx.fillStyle=d.col;ell(0,0,R*1.15,R*.55);ctx.fillStyle='#8a5a2a';for(const[x,y,r]of[[-.6,-.2,.2],[-.2,.18,.22],[.25,-.15,.2],[.6,.15,.16],[-.35,-.05,.12],[.05,.02,.14]])ell(x*R,y*R,r*R,r*R*.8);
-    const nl=dead?R*1.4:R*1.9,na=dead?.9:Math.sin(time*.8+p.phase)*.12;ctx.save();ctx.translate(R*.9,0);ctx.rotate(na);ctx.strokeStyle=d.col;ctx.lineWidth=R*.32;line(0,0,nl,0);ctx.strokeStyle='#8a5a2a';ctx.lineWidth=R*.08;for(let i=1;i<4;i++)line(nl*i/4,-R*.08,nl*i/4,R*.08);
-    ctx.strokeStyle='#5a3a1a';ctx.lineWidth=R*.1;line(R*.1,0,nl-R*.2,0);ctx.fillStyle=d.head;ell(nl+R*.2,0,R*.32,R*.18);ctx.fillStyle='#3a2414';ell(nl+R*.05,-R*.12,R*.06,R*.06);ell(nl+R*.05,R*.12,R*.06,R*.06);ctx.restore();return}
+    ctx.strokeStyle=d.tail;ctx.lineWidth=2;line(-R*1.05,0,-R*1.5,Math.sin(time*3+p.phase)*4);ctx.fillStyle='#2a1a10';ell(-R*1.52,Math.sin(time*3+p.phase)*4,2.2,1.6);
+    // lijf met netpatroon (lichte lijnen tussen bruine vlakken)
+    const body=()=>{ctx.beginPath();ctx.ellipse(0,0,R*1.15,R*.55,0,0,TAU)};
+    body();ctx.fillStyle='#efdcb4';ctx.fill();ctx.save();body();ctx.clip();
+    if(!p._gp){p._gp=[];for(let gx=-1.3;gx<1.3;gx+=.32)for(let gy=-.7;gy<.7;gy+=.3)p._gp.push([gx+rnd(-.06,.06),gy+rnd(-.05,.05),rnd(.12,.16)])}
+    ctx.fillStyle='#a8662c';for(const[x,y,r]of p._gp){ctx.beginPath();for(let i=0;i<6;i++){const a=i/6*TAU+x*3;const rr=r*R*(.85+.2*Math.sin(i*2.1+y*9));i?ctx.lineTo(x*R+Math.cos(a)*rr,y*R+Math.sin(a)*rr):ctx.moveTo(x*R+Math.cos(a)*rr,y*R+Math.sin(a)*rr)}ctx.closePath();ctx.fill()}
+    const sg=ctx.createRadialGradient(-R*.2,-R*.3,R*.1,0,0,R*1.3);sg.addColorStop(0,'rgba(255,245,220,.2)');sg.addColorStop(1,'rgba(30,15,0,.35)');ctx.fillStyle=sg;ctx.fillRect(-R*1.3,-R*.7,R*2.6,R*1.4);ctx.restore();
+    body();ctx.strokeStyle='rgba(60,35,15,.4)';ctx.lineWidth=.8;ctx.stroke();
+    // nek (taps) met vlekken en manen
+    const nl=dead?R*1.4:R*1.9,na=dead?.9:Math.sin(time*.8+p.phase)*.12;ctx.save();ctx.translate(R*.9,0);ctx.rotate(na);
+    ctx.fillStyle='#efdcb4';ctx.beginPath();ctx.moveTo(0,-R*.22);ctx.lineTo(nl,-R*.1);ctx.lineTo(nl,R*.1);ctx.lineTo(0,R*.22);ctx.closePath();ctx.fill();
+    ctx.fillStyle='#a8662c';for(let i=0;i<5;i++){const x=nl*(i+.5)/5.4,w=R*(.2-.015*i);ell(x,-w*.35,w*.55,w*.45);ell(x+nl*.08,w*.4,w*.5,w*.4)}
+    ctx.strokeStyle='#6a3e1a';ctx.lineWidth=R*.07;line(R*.1,0,nl-R*.15,0);
+    // kop met hoorntjes (ossiconen) en oren
+    ctx.fillStyle=d.head;ctx.beginPath();ctx.ellipse(nl+R*.22,0,R*.34,R*.17,0,0,TAU);ctx.fill();ctx.fillStyle='#8a6a4a';ell(nl+R*.48,0,R*.11,R*.12);
+    ctx.fillStyle='#3a2414';ell(nl+R*.02,-R*.11,R*.06,R*.06);ell(nl+R*.02,R*.11,R*.06,R*.06);ctx.fillStyle=d.head;ell(nl-R*.04,-R*.22,R*.1,R*.05);ell(nl-R*.04,R*.22,R*.1,R*.05);ctx.restore();return}
   if(k==='struis'){ctx.fillStyle='rgba(0,0,0,.18)';ell(3,4,R*1.2,R*.8);ctx.strokeStyle=d.leg;ctx.lineWidth=R*.18;ctx.lineCap='round';if(!dead){line(0,-R*.3,lg*1.5,-R*.6);line(0,R*.3,-lg*1.5,R*.6)}
     ctx.fillStyle=d.col;ell(0,0,R*1.05,R*.85);ctx.fillStyle=d.tail;ell(-R*.85,0,R*.35,R*.5);ell(-R*.2,-R*.75,R*.4,R*.18);ell(-R*.2,R*.75,R*.4,R*.18);
     const nl=dead?R*1.1:R*1.5;ctx.strokeStyle=d.head;ctx.lineWidth=R*.18;ctx.beginPath();ctx.moveTo(R*.7,0);ctx.quadraticCurveTo(R*1.1,dead?R*.6:0,R*.7+nl,dead?R*.9:Math.sin(time*5+p.phase)*R*.15);ctx.stroke();

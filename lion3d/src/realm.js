@@ -5,6 +5,7 @@ import { G, steer, emit, goal, passable } from './game.js';
 import { P, startDuel, go, idleAtDen, show } from './pride.js';
 import { rng, clamp, lerp, angDiff, TAU } from './util.js';
 import { tribeAct, tribeDuelEnd, tribeMark, tribeOf } from './tribes.js';
+import { denCount, denLog } from './den.js';
 
 const R = rng(9001);
 export const RN = 7, RC = W.SIZE / RN;
@@ -124,6 +125,7 @@ export function updateRealm(dt, inp) {
       e.look = 0; e.mode = 'move'; const dd = go(e, P.den.x, P.den.z, 2.6, dt, 3);
       if (inp.roarPressed && on) tryRoar(I, dpl);
       if (I.st === 'come' && dpl < 18 && P.lost <= 0 && on) { I.st = 'face'; I.t = 7; }
+      else if (dd < 14 && denCount('wachter') > 0 && dpl > 30) { I.st = 'flee'; denLog('intr'); P.band = Math.min(100, P.band + 2); emit('won', 'Je wachters hebben een indringer bij het hol verjaagd'); }
       else if (dd < 10) { P.food = Math.max(0, P.food - 25); P.band = Math.max(0, P.band - 12); I.st = 'flee'; emit('raid', 'De indringer verstoort je troep: band en voedsel dalen'); }
     } else if (I.st === 'face') {
       e.speed = lerp(e.speed, 0, Math.min(1, dt * 6)); e.mode = 'alert'; e.look = lookAt(e, p); I.t -= dt;
@@ -147,7 +149,7 @@ export function updateRealm(dt, inp) {
   }
   if (G.day !== RL.day) {
     RL.day = G.day; let lost = 0;
-    for (const r of RL.reg) if (r.own === 1 && r !== RL.home) { r.claim -= 10; if (r.claim <= 0) { r.own = 0; r.claim = 0; lost++; } }
+    for (const r of RL.reg) if (r.own === 1 && r !== RL.home) { r.claim -= Math.max(4, 10 - 3 * denCount('wachter')); if (r.claim <= 0) { r.own = 0; r.claim = 0; lost++; } }
     if (lost) emit('info', 'Een grens is vervaagd: je bent een gebied kwijt');
   }
   const free = here.land && here.own === 0, can = free && adjacent(here), far = Math.hypot(p.x - RL.mx, p.z - RL.mz) > 30;

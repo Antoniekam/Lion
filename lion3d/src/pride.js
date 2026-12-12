@@ -7,6 +7,7 @@ import { initRealm, updateRealm, realmAct, duelEnd, RL } from './realm.js';
 import { initDynasty, updateDynasty, dynTargets, dynLeapHit, dynKill } from './dynasty.js';
 import { initVillage, updateVillage, vilTargets, vilLeapHit, vilKill } from './village.js';
 import { initTribes, updateTribes } from './tribes.js';
+import { denJob, updateDen } from './den.js';
 
 const R = rng(4711);
 export const P = { den: null, king: null, lions: [], owned: false, band: 35, food: 55, follow: true, duel: null, lost: 0, t2: 0, near: 0, day: 1, kingGone: false };
@@ -138,7 +139,9 @@ function updateLioness(l, dt, tgt, n) {
     else l.mode = 'move';
     l.st = 'eat'; return;
   }
-  if (!P.follow) { if (Math.hypot(P.den.x - l.x, P.den.z - l.z) > 22 && l.st !== 'walk') { go(l, P.den.x + Math.cos(l.i) * 4, P.den.z + Math.sin(l.i) * 4, 5, dt); l.mode = 'move'; } else idleAtDen(l, dt); return; }
+  const home = !P.follow || (l.job && l.job !== 'mee');
+  if (home && denJob(l, dt)) return;
+  if (home) { if (Math.hypot(P.den.x - l.x, P.den.z - l.z) > 22 && l.st !== 'walk') { go(l, P.den.x + Math.cos(l.i) * 4, P.den.z + Math.sin(l.i) * 4, 5, dt); l.mode = 'move'; } else idleAtDen(l, dt); return; }
   // omsingelen terwijl jij sluipt
   if (p.stalk && tgt && tgt.state !== 'flee') {
     const hx = tgt.herd.x, hz = tgt.herd.z, base = Math.atan2(hz - p.z, hx - p.x), a = base + (l.i - 2.5) * 0.75;
@@ -197,7 +200,7 @@ function updatePride(dt, inp, tscale) {
     G.info = 'Troep: ' + P.lions.filter(l => !l.child && !l.heir).length + ' leeuwinnen · band ' + Math.round(P.band) + ' · voedsel ' + Math.round(P.food) + (P.follow ? '' : ' · bij het hol') + (G.chapter >= 4 ? ' · rijk ' + RL.count + (RL.count === 1 ? ' gebied' : ' gebieden') : '');
   } else G.info = '';
   P.day = G.day;
-  updateRealm(dt, inp); updateDynasty(dt, inp, tscale); updateVillage(dt, inp, tscale); updateTribes(dt, inp);
+  updateRealm(dt, inp); updateDynasty(dt, inp, tscale); updateVillage(dt, inp, tscale); updateTribes(dt, inp); updateDen(dt);
 }
 // een vangst telt als samen jagen wanneer er leeuwinnen bij zijn
 export function onKill(e) { if (P.owned && G.chapter === 3 && P.lions.some(l => Math.hypot(l.x - e.x, l.z - e.z) < 70)) goal('hunt'); if (P.owned) P.band = Math.min(100, P.band + 5); dynKill(e); vilKill(e); }

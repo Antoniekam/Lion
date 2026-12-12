@@ -18,6 +18,7 @@ import { D, saveDynasty, loadDynasty } from './dynasty.js';
 import { V, saveVillage, loadVillage } from './village.js';
 import { SE, makeRain, seasonSnap } from './season.js';
 import { TR, saveTribes, loadTribes } from './tribes.js';
+import { DN, initDenUI, toggleDen, renderDen, saveDen, loadDen } from './den.js';
 import { play } from './audio.js';
 import { initHud, updateHud, banner, setWind } from './hud.js';
 import { initAudio, ambience, sfx, setMute } from './audio.js';
@@ -168,6 +169,8 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyF') inp.followToggle = true;
   if (e.code === 'KeyT') inp.markPressed = true;
   if (e.code === 'KeyR' && !G.dead) { inp.roarPressed = true; sfx.roar(); G.shake = 0.3; for (const q of G.prey) if (Math.hypot(q.x - G.player.x, q.z - G.player.z) < 90) q.alert = Math.min(1, q.alert + 0.7); }
+  if (e.code === 'KeyH' || (e.code === 'Escape' && DN.open)) { if (paused && !DN.open) return; paused = toggleDen(); $('pause').style.display = 'none'; return; }
+  if (DN.open) return;
   if (e.code === 'KeyP' || e.code === 'Escape') { paused = !paused; $('pause').style.display = paused ? 'block' : 'none'; }
   if (e.code === 'F8') { photo = !photo; $('hud').classList.toggle('hide', photo); e.preventDefault(); }
   if (e.code === 'KeyM') { muted = !muted; setMute(muted); }
@@ -252,13 +255,13 @@ function handleEvents() {
 const SAVE = 'lion3d-save-v1';
 function save() {
   if (!G.started || G.dead || P.duel) return; const p = G.player;
-  try { localStorage.setItem(SAVE, JSON.stringify({ v: 1, time: G.time, day: G.day, chapter: G.chapter, done: G.goals.filter(g => g.done).map(g => g.id), chapterDone: G.chapterDone, kills: G.kills, wind: G.wind.ang, p: { x: p.x, z: p.z, h: p.h, hunger: p.hunger, thirst: p.thirst, health: p.health, stamina: p.stamina }, pride: { owned: P.owned, band: P.band, food: P.food, follow: P.follow, kingGone: P.kingGone }, realm: saveRealm(), dyn: saveDynasty(), vil: saveVillage(), tr: saveTribes() })); } catch (e) { }
+  try { localStorage.setItem(SAVE, JSON.stringify({ v: 1, time: G.time, day: G.day, chapter: G.chapter, done: G.goals.filter(g => g.done).map(g => g.id), chapterDone: G.chapterDone, kills: G.kills, wind: G.wind.ang, p: { x: p.x, z: p.z, h: p.h, hunger: p.hunger, thirst: p.thirst, health: p.health, stamina: p.stamina }, pride: { owned: P.owned, band: P.band, food: P.food, follow: P.follow, kingGone: P.kingGone }, realm: saveRealm(), dyn: saveDynasty(), vil: saveVillage(), tr: saveTribes(), den: saveDen() })); } catch (e) { }
 }
 function load() {
   let s; try { s = JSON.parse(localStorage.getItem(SAVE)); } catch (e) { } if (!s || s.v !== 1) return false;
   const p = G.player; G.time = s.time; G.day = s.day; G.kills = s.kills; G.wind.ang = s.wind || 0; Object.assign(p, s.p);
   setChapter(s.chapter, true); for (const g of G.goals) if (s.done.includes(g.id)) g.done = true; G.chapterDone = s.chapterDone;
-  Object.assign(P, s.pride); P.day = G.day; loadRealm(s.realm); loadDynasty(s.dyn); loadVillage(s.vil); loadTribes(s.tr); seasonSnap(G);
+  Object.assign(P, s.pride); P.day = G.day; loadRealm(s.realm); loadDynasty(s.dyn); loadVillage(s.vil); loadTribes(s.tr); loadDen(s.den); seasonSnap(G);
   if (P.owned || P.kingGone) { P.kingGone = true; P.king.A.root.visible = false; for (const l of P.lions) { l.x = p.x + Math.cos(l.i) * 6; l.z = p.z + Math.sin(l.i) * 6; } }
   cam.x = p.x; cam.z = p.z; return true;
 }
@@ -323,7 +326,8 @@ function loop(now) {
   if (fpsAcc > 2) { const fps = fpsN / fpsAcc; fpsNow = fps; window.LION.fps = fps; fpsAcc = 0; fpsN = 0; if (fps < 28) lowT++; else lowT = 0; if (lowT >= 2) { lowT = 0; const gi = grass.mesh.geometry; if (gi.instanceCount > 20000) gi.instanceCount = Math.max(20000, gi.instanceCount * 0.75 | 0); else if (renderer.getPixelRatio() > 1) { renderer.setPixelRatio(1); resize(); } } }
   requestAnimationFrame(loop);
 }
-window.LION = { G, W, P, RL, D, V, SE, TR, onKill, animate, cam, frame, update, save, load, setChapter, start, inp, keys, sky, renderer, scene, camera, THREE, setPaused: (v) => { paused = v; } };
+initDenUI($('den'));
+window.LION = { G, W, P, RL, D, V, SE, TR, DN, toggleDen, onKill, animate, cam, frame, update, save, load, setChapter, start, inp, keys, sky, renderer, scene, camera, THREE, setPaused: (v) => { paused = v; } };
 frame(0.016);
 $('load').style.opacity = 0; setTimeout(() => $('load').remove(), 700);
 if (!qs.get('manual')) requestAnimationFrame((t) => { last = t; loop(t); });

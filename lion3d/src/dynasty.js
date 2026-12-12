@@ -1,4 +1,5 @@
 // ===== dynastie: welpen, opgroeien, hyena's bij het hol, opvolging =====
+import { denCount, denLog } from './den.js';
 import { makeAnimal, animate } from './animals.js';
 import * as W from './world.js';
 import { G, steer, emit, goal, passable, place } from './game.js';
@@ -59,8 +60,8 @@ export function updateDynasty(dt, inp, tscale) {
   const dAge = dt * tscale / (720 * D.growDays);
   for (let n = D.cubs.length - 1; n >= 0; n--) {
     const c = D.cubs[n]; c.age += dAge;
-    if (P.food < 22) c.hp -= dt * tscale * 0.25; else c.hp = Math.min(100, c.hp + dt * 0.5);
-    if (c.hp <= 0) { remove(c); emit('cubdead', c.name + ' heeft het niet gehaald'); P.band = Math.max(0, P.band - 8); continue; }
+    if (P.food < 22) c.hp -= dt * tscale * 0.25; else c.hp = Math.min(100, c.hp + dt * (denCount('oppas') ? 1.2 : 0.5));
+    if (c.hp <= 0) { remove(c); denLog('lost'); emit('cubdead', c.name + ' heeft het niet gehaald'); P.band = Math.max(0, P.band - 8); continue; }
     c.A.root.scale.setScalar(sizeOf(c));
     if (c.age >= 0.5) { promote(c); continue; }
     // spelen rond het hol
@@ -88,12 +89,12 @@ export function updateDynasty(dt, inp, tscale) {
     const dp = dist(h, p), near = P.lions.filter(l => !l.child && dist(l, h) < 30).length;
     if (h.st !== 'flee') {
       h.fear += dt * (near * 0.45 + (dp < 9 ? 0.5 : 0)); if (inp.roarPressed && dp < 45) h.fear += 0.7;
-      if (h.fear >= 1 || h.t <= 0 || !D.cubs.length) { h.st = 'flee'; if (h.fear >= 1 && h.i === 0) emit('info', near ? "De leeuwinnen jagen de hyena's weg" : "De hyena's druipen af"); }
+      if (h.fear >= 1 || h.t <= 0 || !D.cubs.length) { h.st = 'flee'; if (h.fear >= 1 && h.i === 0 && near) denLog('hy'); if (h.fear >= 1 && h.i === 0) emit('info', near ? "De leeuwinnen jagen de hyena's weg" : "De hyena's druipen af"); }
     }
     if (h.st === 'come') { const d = go(h, P.den.x, P.den.z, 5.2, dt, 4); h.mode = 'move'; if (d < 20) h.st = 'harass'; }
     else if (h.st === 'harass') {
       let c = null, bd = 1e9; for (const o of D.cubs) { const d = dist(o, h) + (o === h.tgt ? -3 : 0); if (d < bd) { bd = d; c = o; } } h.tgt = c;
-      if (c) { steer(h, Math.atan2(c.z - h.z, c.x - h.x), 6.4, dt, 5); h.mode = 'move'; if (dist(c, h) < 1.5) { c.hp -= 9 * dt; h.speed *= 0.9; } }
+      if (c) { steer(h, Math.atan2(c.z - h.z, c.x - h.x), 6.4, dt, 5); h.mode = 'move'; if (dist(c, h) < 1.5) { c.hp -= 9 * dt * (denCount('oppas') ? 0.45 : 1); h.speed *= 0.9; } }
     } else { steer(h, Math.atan2(h.z - P.den.z, h.x - P.den.x), 9.5, dt, 4); h.mode = 'move'; if (dist(h, P.den) > 170 && dp > 60) { h.st = 'off'; h.vis = false; h.A.root.visible = false; continue; } }
     const vis = dp < 170; if (h.A.root.visible !== vis) h.A.root.visible = vis; if (vis) { place(h); animate(h.A, dt, { speed: h.speed, mode: h.mode, lookYaw: 0 }); }
     if (h.st !== 'flee' && h.i === 0 && dp > 30) G.pointers.push({ x: h.x, z: h.z, label: "Hyena's" });

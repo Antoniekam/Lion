@@ -81,6 +81,14 @@ button.go:hover{filter:brightness(1.08)}
 #load{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#0b0906;font:400 20px Georgia,serif;letter-spacing:.2em;color:var(--gold);z-index:5;transition:opacity .6s}
 #over h2{font:400 46px Georgia,serif;margin:0 0 8px}
 #over p{margin:0 0 30px;opacity:.85}
+#den{display:none;position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(760px,calc(100vw - 40px));max-height:calc(100vh - 40px);overflow:auto;padding:18px 22px;font-size:13px;z-index:20;background:rgba(30,21,9,.96);border-color:#f0c76a}
+#den .dh{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:12px}#den .dh b{font:700 21px Georgia,serif;color:#f0c76a}#den .dh span{color:#a8916a;font-size:12px}
+#den .dg{display:grid;grid-template-columns:1fr 1fr;gap:8px 26px;margin-bottom:14px}#den .dr{display:grid;grid-template-columns:78px 130px 1fr;align-items:center;gap:8px}#den .dr i{height:9px;background:rgba(255,255,255,.12);border-radius:5px;overflow:hidden;display:block}#den .dr i b{display:block;height:100%}#den .dr em{font-style:normal;color:#a8916a;font-size:12px}
+#den button{font:inherit;color:#f3e2b8;background:rgba(240,200,110,.1);border:1px solid rgba(240,200,110,.55);border-radius:6px;padding:5px 12px;cursor:pointer}#den button:hover{background:rgba(240,200,110,.25)}#den button.on{background:rgba(240,190,90,.9);color:#2a1a08;font-weight:700}
+#den .dp{display:flex;gap:8px;align-items:center;margin-bottom:12px}#den .dp span{font-weight:700;margin-right:6px}
+#den .dj{display:grid;grid-template-columns:12px 1fr 110px 190px;gap:10px;align-items:center;background:rgba(240,200,110,.06);border-radius:8px;padding:7px 10px;margin-bottom:6px}#den .dj u{width:10px;height:10px;border-radius:50%;display:block}
+#den .dn b{font:700 15px Georgia,serif;display:block}#den small{color:#a8916a;font-size:11px;display:block}#den .dc{display:flex;gap:8px;align-items:center;justify-content:center;text-align:center}#den .dc b{font:700 16px Georgia,serif;min-width:16px}#den .dc button{padding:2px 9px}#den .dc small{margin-left:4px}
+#den .dl{color:#d8c59b;font-size:12px}#den .drp{margin-top:12px;border-top:1px solid rgba(240,200,110,.25);padding-top:10px}#den .drp p{margin:4px 0 0;color:#d8c59b}
 #pause{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);font:400 34px Georgia,serif;letter-spacing:.2em;display:none;text-shadow:0 2px 14px #000}
 </style>
 </head>
@@ -102,13 +110,14 @@ button.go:hover{filter:brightness(1.08)}
     <div id="hint" class="panel"></div>
     <div id="stance" class="panel"><span id="stanceTxt">Lopen</span><div id="eye"><b></b></div><span id="stealthTxt">Onopgemerkt</span></div>
   </div>
-  <div id="keys" class="panel"><span><kbd>pijltjes</kbd>lopen</span><span><kbd>Shift</kbd>sprint</span><span><kbd>C</kbd>sluipen</span><span><kbd>Spatie</kbd>sprong</span><span><kbd>E</kbd>of<kbd style="margin-left:4px">Enter</kbd>eten, drinken</span><span><kbd>Z</kbd>rusten</span><span><kbd>R</kbd>brul</span><span><kbd>F</kbd>troep</span><span><kbd>T</kbd>gebied markeren</span><span><kbd>A</kbd><kbd>D</kbd>camera draaien</span><span><kbd>W</kbd><kbd>S</kbd>zoom</span></div>
+  <div id="keys" class="panel"><span><kbd>pijltjes</kbd>lopen</span><span><kbd>Shift</kbd>sprint</span><span><kbd>C</kbd>sluipen</span><span><kbd>Spatie</kbd>sprong</span><span><kbd>E</kbd>of<kbd style="margin-left:4px">Enter</kbd>eten, drinken</span><span><kbd>Z</kbd>rusten</span><span><kbd>R</kbd>brul</span><span><kbd>F</kbd>troep</span><span><kbd>T</kbd>gebied markeren</span><span><kbd>H</kbd>hol</span><span><kbd>A</kbd><kbd>D</kbd>camera draaien</span><span><kbd>W</kbd><kbd>S</kbd>zoom</span></div>
   <div id="duel" class="panel"><div class="row" id="dp"><span>Jij</span><i><b></b></i></div><div class="row" id="dk"><span>Koning</span><i><b></b></i></div></div>
   <div id="ptrs"></div>
   <div id="banner"><div class="b"></div><div class="a"></div></div>
   <div id="marks"></div>
 </div>
 <div id="pause">PAUZE</div>
+<div id="den" class="panel"></div>
 <div id="title"><h1>LION</h1><p class="s">Be a lion, become a king</p><button class="go" id="cont" style="display:none;margin-bottom:14px">Verder spelen</button><button class="go" id="start">Begin je leven</button>
   <div class="q">Beeldkwaliteit: <a data-q="low">laag</a><a data-q="med">middel</a><a data-q="high">hoog</a></div>
   <div class="cr">Leeuwmodel: “Lion Animated” van Zee (sketchfab.com/zamanozitech), licentie CC BY 4.0, aangepast (kleur, manen)</div>

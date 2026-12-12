@@ -125,7 +125,7 @@ export const SPECIES = {
   gnoe: {
     name: 'Gnoe', L: 1.2, sh: 1.34, hp: 1.16, chestW: 0.27, chestH: 0.4, bellyW: 0.26, bellyH: 0.3, hipW: 0.23, hipH: 0.27,
     neckLen: 0.5, neckAng: 0.3, neckR0: 0.22, neckR1: 0.15, legF: [0.095, 0.05, 0.038], legH: [0.13, 0.055, 0.038], paw: 0.052, hoof: true,
-    tail: 0.85, tuft: 0.07, base: [0.36, 0.33, 0.31], belly: [0.30, 0.27, 0.25], dark: [0.09, 0.08, 0.075], head: 'gnoe', crest: [0.08, 0.07, 0.065], walk: 1.3, run: 16.5, stride: [1.3, 3.9],
+    tail: 0.85, tuft: 0.07, base: [0.5, 0.48, 0.47], belly: [0.4, 0.37, 0.35], dark: [0.09, 0.08, 0.075], head: 'gnoe', brindle: true, hump: true, crest: [0.08, 0.07, 0.065], walk: 1.3, run: 16.5, stride: [1.3, 3.9],
   },
   gazelle: {
     name: 'Gazelle', L: 0.72, sh: 0.72, hp: 0.76, chestW: 0.13, chestH: 0.18, bellyW: 0.135, bellyH: 0.17, hipW: 0.135, hipH: 0.165,
@@ -143,7 +143,8 @@ export function makeAnimal(kind, seed = 1) {
   const mat = S.stripes ? matFor('zebra', { map: _stripe }) : matFor('plain', {});
   const plain = matFor('plain', {});
   const fur = (u, up) => {
-    if (S.band) { if (up < -0.5) return belly; if (up < -0.2) return dark; return mix3(base, mulc(base, 0.86), clamp(up, 0, 1)); }
+    if (S.band) { if (u < 0.2 && up < 0.55) return u < 0.13 || up < 0.2 ? belly : dark; if (up < -0.5) return belly; if (up < -0.2 && u > 0.22 && u < 0.8) return dark; if (up < -0.2) return mix3(base, belly, 0.5); return mix3(mulc(base, 1.04), mulc(base, 0.8), clamp(up, 0, 1)); }
+    if (S.brindle) { const st = smooth((Math.sin(u * 46 + up * 1.4 + Math.sin(up * 3 + u * 9) * 0.8) - 0.25) * 2.2) * smooth((u - 0.42) * 6) * smooth((up + 0.75) * 2); const c0 = up < 0 ? mix3(base, belly, smooth(-up * 1.5 - 0.3)) : mix3(mulc(base, 1.12), mulc(base, 0.9), up); return mix3(mix3(c0, [0.5, 0.44, 0.38], smooth((0.45 - u) * 3) * 0.35), mulc(dark, 1.25), st * 0.8); }
     if (S.stripes) return up < -0.75 ? [0.96, 0.94, 0.9] : [1, 1, 1];
     return up < 0 ? mix3(base, belly, smooth(-up * 1.5 - 0.3)) : mix3(base, mulc(base, 0.84), up);
   };
@@ -246,8 +247,16 @@ export function makeAnimal(kind, seed = 1) {
     }
     if (extra.length) { const eg = mergeGeometries(extra.map(e => { const q = e.index ? e.toNonIndexed() : e; return q; })); eg.rotateZ(hg.rotation.z); extra.length = 0; extra.push(eg); }
     if (w) add(neck, loft([{ x: 0.0, y: -0.2, w: 0.05, h: 0.1 }, { x: nl * 0.5, y: -0.22, w: 0.07, h: 0.16 }, { x: nl, y: -0.2, w: 0.05, h: 0.13 }, { x: nl + 0.08, y: -0.25, w: 0.02, h: 0.05 }], () => [0.72, 0.68, 0.6], { rs: 8, shag: 0.2 }), plain);
-    if (S.crest) add(neck, loft([{ x: -0.3, y: S.neckR0 * 0.9, w: 0.028, h: 0.05 }, { x: 0, y: S.neckR0 * 1.05, w: 0.035, h: 0.1 }, { x: nl * 0.6, y: S.neckR1 * 1.15, w: 0.035, h: 0.11 }, { x: nl + 0.03, y: S.neckR1 * 1.0, w: 0.03, h: 0.08 }, { x: nl + 0.1, y: S.neckR1 * 0.6, w: 0.015, h: 0.03 }], () => S.crest, { rs: 6 }), plain);
+    if (S.crest) add(neck, loft([{ x: -0.3, y: S.neckR0 * 0.9, w: 0.028, h: 0.05 }, { x: 0, y: S.neckR0 * 1.05, w: 0.035, h: 0.1 }, { x: nl * 0.6, y: S.neckR1 * 1.15, w: 0.035, h: 0.11 }, { x: nl + 0.03, y: S.neckR1 * 1.0, w: 0.03, h: 0.08 }, { x: nl + 0.1, y: S.neckR1 * 0.6, w: 0.015, h: 0.03 }], (u) => (S.stripes && Math.sin(u * 60) > 0.1 ? [0.92, 0.9, 0.86] : S.crest), { rs: 6, sub: 8 }), plain);
     headLen = hl; jawY = -hl * 0.8;
+    const mus = [], mc = S.stripes ? [1, 1, 1] : null, top = (c) => mc || c;
+    if (!S.stripes) for (const s of [-1, 1]) {
+      mus.push(blob(shX - 0.08, shC + S.chestH * 0.02, s * S.chestW * 0.7, S.chestW * 0.62, S.chestH * 0.8, S.chestW * 0.4, top(S.band ? mulc(base, 0.97) : S.brindle ? mulc(base, 1.05) : base), 10));
+      mus.push(blob(hipX + 0.1, hipC - S.hipH * 0.05, s * S.hipW * 0.68, S.hipW * 0.86, S.hipH * 0.92, S.hipW * 0.42, top(S.band ? mulc(base, 0.97) : S.brindle ? mulc(base, 0.96) : base), 10));
+    }
+    if (S.hump) mus.push(blob(shX - 0.1, shC + S.chestH * 0.86, 0, 0.3, 0.13, S.chestW * 0.55, mulc(base, 0.8), 10));
+    if (mus.length) add(body, mergeGeometries(mus), plain);
+    if (g) { const fs = []; for (const s of [-1, 1]) { fs.push(blob(hl * 0.5, 0.025, s * 0.036, hl * 0.42, 0.012, 0.012, [0.97, 0.95, 0.9], 6)); fs.push(blob(hl * 0.55, -0.002, s * 0.04, hl * 0.36, 0.011, 0.011, dark, 6)); } const fg = mergeGeometries(fs); add(hg, fg, plain); }
   }
   if (extra.length) add(head, mergeGeometries(extra.map(e => e.index ? e.toNonIndexed() : e)), plain);
   // poten
@@ -275,6 +284,7 @@ export function makeAnimal(kind, seed = 1) {
     const pawG = S.hoof ? blob(fx + 0.01, fy - S.paw * 0.1, 0, S.paw * 0.95, S.paw * 0.75, S.paw * 0.85, dark, 6)
       : blob(fx + S.paw * 0.45, fy - S.paw * 0.05, 0, S.paw * 1.3, S.paw * 0.62, S.paw * 1.02, mix3(base, belly, 0.3), 8);
     add(knee, pawG, plain);
+    if (S.hoof) { add(knee, blob(0, 0, 0, R[1] * 1.1, R[1] * 1.2, R[1] * 1.04, S.stripes ? [1, 1, 1] : legCol(0.45, 0), 7), mat); add(knee, blob(fx, fy + S.paw * 1.2, 0, R[2] * 1.15, R[2] * 1.3, R[2] * 1.1, S.stripes ? [1, 1, 1] : legCol(0.85, 0), 6), mat); }
     const L = { hip, knee, front, side, rest, krest, len: span };
     hip.rotation.z = rest; knee.rotation.z = krest; legs.push(L); return L;
   };

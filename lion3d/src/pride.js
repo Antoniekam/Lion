@@ -8,9 +8,12 @@ import { initDynasty, updateDynasty, dynTargets, dynLeapHit, dynKill } from './d
 import { initVillage, updateVillage, vilTargets, vilLeapHit, vilKill } from './village.js';
 import { initTribes, updateTribes } from './tribes.js';
 import { denJob, updateDen } from './den.js';
+import { initFauna, updateFauna, fauTargets, fauLeapHit, fauAct } from './fauna.js';
+import { initHero, updateHero } from './hero.js';
+import { initRule, updateRule } from './rule.js';
 
 const R = rng(4711);
-export const P = { den: null, king: null, lions: [], owned: false, band: 35, food: 55, follow: true, duel: null, lost: 0, t2: 0, near: 0, day: 1, kingGone: false };
+export const P = { cmd: null, den: null, king: null, lions: [], owned: false, band: 35, food: 55, follow: true, duel: null, lost: 0, t2: 0, near: 0, day: 1, kingGone: false };
 const NAMES = ['Asha', 'Zuri', 'Imani', 'Kesi'];
 const CH = {
   1: ['Zwerver', [['drink', 'Drink bij een drinkplaats'], ['sneak', 'Besluip een kudde tot op 15 meter'], ['kill', 'Vang je eerste prooi'], ['eat', 'Eet je buik vol'], ['night', 'Overleef tot de volgende ochtend']]],
@@ -20,6 +23,7 @@ const CH = {
   5: ['Dynastie', [['cubs', 'Bescherm je welpen tot ze jongeling zijn'], ['teach', 'Vang een prooi met een jongeling erbij'], ['heir', 'Laat een jong volwassen worden']]],
   6: ['Legende', [['see', 'Verken het dorp van de mensen'], ['survive', 'Overleef een wraakjacht van de speerdragers'], ['pride6', 'Laat je troep groeien tot 6 leeuwinnen']]],
   7: ['Savanne', [['peace', 'Sluit vrede met een andere troep'], ['all', 'Maak van beide troepen een bondgenoot of onderwerp ze'], ['year', 'Regeer een heel jaar over de savanne (0/6 dagen)']]],
+  8: ['Serengeti', [['r12', 'Breid je rijk uit tot 12 gebieden'], ['allp', 'Versla de Rode Manen en bind alle troepen aan je'], ['hold', 'Houd je rijk 2 dagen bijeen (0/2)']]],
 };
 export function setChapter(n, quiet) {
   G.chapter = n; G.chapterName = CH[n][0]; G.chapterDone = false; P.t2 = 0;
@@ -40,8 +44,10 @@ export function initPride(scene) {
   for (let i = 1; i <= 4; i++) P.lions.push(mk('leeuwin', 80 + i, i));
   setChapter(1, true);
   G.hooks.update = updatePride; G.hooks.act = act; G.hooks.leapHit = leapHit; P.king.vis = true;
-  G.hooks.targets = () => (P.duel ? [P.duel.foe] : dynTargets().concat(vilTargets()));
-  initRealm(scene); initDynasty(scene); initVillage(scene); initTribes(scene);
+  G.hooks.targets = () => (P.duel ? [P.duel.foe] : dynTargets().concat(vilTargets(), fauTargets()));
+  G.hooks.helpers = (q) => (P.owned ? P.lions.filter(l => !l.child && Math.hypot(l.x - q.x, l.z - q.z) < 35).length : 0);
+  initRealm(scene); initDynasty(scene); initVillage(scene); initTribes(scene); initFauna(scene); initHero(); initRule(scene);
+  G.hooks.regOwn = (x, z) => RL.reg.length ? RL.reg[Math.min(6, Math.max(0, Math.floor((z + W.HALF) / (W.SIZE / 7)))) * 7 + Math.min(6, Math.max(0, Math.floor((x + W.HALF) / (W.SIZE / 7))))].own : 0;
 }
 
 export function go(e, tx, tz, sp, dt, turn = 5) {
@@ -63,11 +69,11 @@ export function show(e, dt) {
 // ---------- duel ----------
 export function startDuel(foe = P.king, kind = 'king', o = {}) {
   const p = G.player; P.duel = { foe, kind, st: 'circle', t: 1.4, dir: 1, lx: 0, lz: 0, hit: false, wind: 0.62, dmg: 16, ...o }; foe.hp = foe.maxhp; p.act = null; p.stalk = false; P.near = 0;
-  emit('duel', kind === 'king' ? 'Het duel om de troep begint' : kind === 'rival' ? 'Het duel met de Rode Manen begint' : kind === 'tribe' ? 'Het duel met de ' + foe.title + ' begint' : 'Je valt de indringer aan');
+  emit('duel', o.msg ? o.msg : kind === 'practice' ? 'Oefenduel: er staat niets op het spel' : kind === 'king' ? 'Het duel om de troep begint' : kind === 'rival' ? 'Het duel met de Rode Manen begint' : kind === 'tribe' ? 'Het duel met de ' + foe.title + ' begint' : 'Je valt de indringer aan');
 }
 function leapHit(p, fx, fz) {
-  const D = P.duel, k = D && D.foe; if (!D) return dynLeapHit(p, fx, fz) || vilLeapHit(p, fx, fz); if (Math.hypot(k.x - fx, k.z - fz) > 1.7) return false;
-  const pow = (1 + Math.min(G.kills, 8) * 0.05) * (P.owned ? 1 + P.band * 0.003 : 1);   // samen sterk: een hechte troep maakt je sterker
+  const D = P.duel, k = D && D.foe; if (!D) return dynLeapHit(p, fx, fz) || vilLeapHit(p, fx, fz) || fauLeapHit(p, fx, fz); if (Math.hypot(k.x - fx, k.z - fz) > 1.7) return false;
+  const pow = (1 + Math.min(G.kills, 8) * 0.05) * (P.owned ? 1 + P.band * 0.003 : 1) * G.mod.dmgOut * (1 + 0.08 * (G.flags.allies || 0));   // samen sterk: een hechte troep maakt je sterker
   const open = D.st === 'recover' || D.st === 'windup';
   const dmg = 11 * pow * (open ? 1.5 : D.st === 'circle' ? 0.55 : 1);
   k.hp -= dmg; G.shake = 0.4; G.slow = open ? 0.25 : 0; p.lock = 0.3;
@@ -96,11 +102,12 @@ function updateDuel(dt) {
   else if (k.hp <= 0) {
     P.duel = null; P.owned = true; P.kingGone = false; k.st = 'exile'; P.band = 35; G.slow = 0.8;
     emit('crown', 'Je bent koning van de troep'); goal('duel');
-  } else if (p.health <= 18 || d > 70 || G.dead) {
+  } else if (p.health <= (D.kind === 'practice' ? 8 : G.flags.retreat ?? 18) || d > 70 || G.dead) {
     P.duel = null; P.lost = 25; if (!G.dead) { p.health = Math.max(p.health, 18); emit('lost', d > 70 ? 'Je bent gevlucht uit het duel' : 'Verslagen: herstel en probeer het opnieuw'); } if (D.kind !== 'king') duelEnd(false, D);
   }
 }
 function act(p, inp) {
+  if (!P.duel && fauAct(p, inp)) return true;
   if (P.owned) return realmAct(p, inp);
   if (P.duel || P.kingGone || G.chapter < 2) return false;
   const d = Math.hypot(P.king.x - p.x, P.king.z - p.z);
@@ -128,7 +135,7 @@ function updateLioness(l, dt, tgt, n) {
     steer(l, Math.atan2(chase.z + Math.sin(chase.h) * chase.speed * t - l.z, chase.x + Math.cos(chase.h) * chase.speed * t - l.x), l.S.run * (0.9 + P.band * 0.0016), dt, 5); l.mode = 'move';
     if (d < 1.9 && l.cd <= 0) {
       l.cd = 1.2;
-      if (R() < 0.34 + P.band * 0.003) { for (const o of P.lions) o.tired = Math.max(o.tired, 25); takeDown(chase); G.kills++; P.band = Math.min(100, P.band + 6); emit('kill', l.name + ' vangt een ' + chase.S.name.toLowerCase(), { kind: chase.kind, x: chase.x, z: chase.z, by: l.name }); }
+      if (R() < (chase.S.need ? 0.12 : 0.34) + P.band * 0.003 + G.mod.lion + 0.03 * Math.min(3, (l.hx || 0) / 5)) { for (const o of P.lions) o.tired = Math.max(o.tired, 25); takeDown(chase); G.kills++; l.hx = (l.hx || 0) + 1; P.band = Math.min(100, P.band + 6); emit('kill', l.name + ' vangt een ' + chase.S.name.toLowerCase(), { kind: chase.kind, x: chase.x, z: chase.z, by: l.name }); }
     }
     if (l.timer <= 0) { l.tired = 12; l.st = 'follow'; }
     return;
@@ -139,8 +146,10 @@ function updateLioness(l, dt, tgt, n) {
     else l.mode = 'move';
     l.st = 'eat'; return;
   }
-  const home = !P.follow || (l.job && l.job !== 'mee');
-  if (home && denJob(l, dt)) return;
+  const cmd = P.cmd && P.cmd.type;
+  if (cmd === 'wait') { l.speed = lerp(l.speed, 0, Math.min(1, dt * 6)); l.mode = G.heat > 0.3 ? 'rest' : 'idle'; l.st = 'wait'; return; }
+  const home = cmd === 'def' ? true : cmd === 'call' ? false : !P.follow || (l.job && l.job !== 'mee');
+  if (home && !cmd && denJob(l, dt)) return;
   if (home) { if (Math.hypot(P.den.x - l.x, P.den.z - l.z) > 22 && l.st !== 'walk') { go(l, P.den.x + Math.cos(l.i) * 4, P.den.z + Math.sin(l.i) * 4, 5, dt); l.mode = 'move'; } else idleAtDen(l, dt); return; }
   // omsingelen terwijl jij sluipt
   if (p.stalk && tgt && tgt.state !== 'flee') {
@@ -160,7 +169,7 @@ function updatePride(dt, inp, tscale) {
   if (P.lost > 0) P.lost -= dt;
   const dk = Math.hypot(k.x - p.x, k.z - p.z), dd = Math.hypot(P.den.x - p.x, P.den.z - p.z);
   // hoofdstukken
-  if (G.chapterDone && G.chapter < 7) { P.t2 += dt; if (P.t2 > 6) setChapter(G.chapter + 1); }
+  if (G.chapterDone && G.chapter < 8) { P.t2 += dt; if (P.t2 > 6) setChapter(G.chapter + 1); }
   if (G.chapter === 2) {
     if (dd < 60) goal('find'); if (G.kills >= 3) goal('strong');
     const g = G.goals.find(o => o.id === 'strong'); if (g && !g.done) g.text = 'Word sterker: vang 3 prooien (' + Math.min(3, G.kills) + '/3)';
@@ -200,7 +209,7 @@ function updatePride(dt, inp, tscale) {
     G.info = 'Troep: ' + P.lions.filter(l => !l.child && !l.heir).length + ' leeuwinnen · band ' + Math.round(P.band) + ' · voedsel ' + Math.round(P.food) + (P.follow ? '' : ' · bij het hol') + (G.chapter >= 4 ? ' · rijk ' + RL.count + (RL.count === 1 ? ' gebied' : ' gebieden') : '');
   } else G.info = '';
   P.day = G.day;
-  updateRealm(dt, inp); updateDynasty(dt, inp, tscale); updateVillage(dt, inp, tscale); updateTribes(dt, inp); updateDen(dt);
+  updateRealm(dt, inp); updateDynasty(dt, inp, tscale); updateVillage(dt, inp, tscale); updateTribes(dt, inp); updateDen(dt); updateFauna(dt, inp, tscale); updateHero(dt, inp, tscale); updateRule(dt, inp, tscale);
 }
 // een vangst telt als samen jagen wanneer er leeuwinnen bij zijn
 export function onKill(e) { if (P.owned && G.chapter === 3 && P.lions.some(l => Math.hypot(l.x - e.x, l.z - e.z) < 70)) goal('hunt'); if (P.owned) P.band = Math.min(100, P.band + 5); dynKill(e); vilKill(e); }

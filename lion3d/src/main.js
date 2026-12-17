@@ -10,8 +10,8 @@ import { makeDetailTextures, makeHeightTexture, makeTerrain, makeWater } from '.
 import { makeGrass } from './grass.js';
 import { makeFlora } from './flora.js';
 import { makeSky } from './sky.js';
-import { G, initGame, update, goal } from './game.js';
-import { animate } from './animals.js';
+import { G, initGame, update, goal, place } from './game.js';
+import { animate, makeAnimal, SPECIES } from './animals.js';
 import { P, initPride, onKill, setChapter } from './pride.js';
 import { RL, RN, saveRealm, loadRealm } from './realm.js';
 import { D, saveDynasty, loadDynasty } from './dynasty.js';
@@ -19,6 +19,11 @@ import { V, saveVillage, loadVillage } from './village.js';
 import { SE, makeRain, seasonSnap } from './season.js';
 import { TR, saveTribes, loadTribes } from './tribes.js';
 import { DN, initDenUI, toggleDen, renderDen, saveDen, loadDen } from './den.js';
+import { F, saveFauna, loadFauna } from './fauna.js';
+import { H, heroKill, saveHero, loadHero, farewell } from './hero.js';
+import { RU, saveRule, loadRule, command, practice } from './rule.js';
+import { AUTO, autoStep } from './auto.js';
+import { HELP } from './help.js';
 import { play } from './audio.js';
 import { initHud, updateHud, banner, setWind } from './hud.js';
 import { initAudio, ambience, sfx, setMute } from './audio.js';
@@ -87,20 +92,30 @@ let miniT = 0;
   g.putImageData(im, 0, 0); g.fillStyle = 'rgba(40,62,28,0.75)';
   for (const tr of W.trees) g.fillRect((tr.x + W.HALF) / W.SIZE * 176 - 0.6, (tr.z + W.HALF) / W.SIZE * 176 - 0.6, 1.3, 1.3);
 })();
-function drawMini() {
-  const g = $('miniO').getContext('2d'), S = 352, m = (v) => (v + W.HALF) / W.SIZE * S, p = G.player;
-  g.clearRect(0, 0, S, S);
+function drawMini(cv = $('miniO'), S = 352, big = false) {
+  const g = cv.getContext('2d'), m = (v) => (v + W.HALF) / W.SIZE * S, p = G.player;
+  g.clearRect(0, 0, S, S); if (big) { g.imageSmoothingEnabled = true; g.drawImage($('miniB'), 0, 0, S, S); }
   if (P.owned) { const c = S / RN; for (const r of RL.reg) { if (!r.own) { if (r.claim > 0) { g.fillStyle = 'rgba(232,194,122,0.12)'; g.fillRect(r.i * c, r.j * c, c, c); } continue; } const tc = r.own > 2 ? TR.list[r.own - 3] : null, tcol = tc ? (tc.peace ? '110,190,120' : tc.col) : '';
       g.fillStyle = r.own === 1 ? 'rgba(232,194,122,0.26)' : tc ? 'rgba(' + tcol + ',0.3)' : 'rgba(200,60,45,0.26)'; g.fillRect(r.i * c, r.j * c, c, c); g.strokeStyle = r.own === 1 ? 'rgba(232,194,122,0.8)' : tc ? 'rgba(' + tcol + ',0.85)' : 'rgba(215,70,50,0.8)'; g.lineWidth = 1.5; g.strokeRect(r.i * c + 1, r.j * c + 1, c - 2, c - 2); }
     if (!RL.rivalDown) { const x = m(RL.rival.den.x), y = m(RL.rival.den.z); g.fillStyle = '#d6503c'; g.strokeStyle = '#000'; g.lineWidth = 2; g.beginPath(); g.moveTo(x, y - 9); g.lineTo(x + 8, y + 6); g.lineTo(x - 8, y + 6); g.closePath(); g.fill(); g.stroke(); }
     if (RL.intr.st !== 'off') { g.fillStyle = '#ff5a3c'; g.strokeStyle = '#000'; g.lineWidth = 2; g.beginPath(); g.arc(m(RL.intr.e.x), m(RL.intr.e.z), 6 + 2 * Math.sin(performance.now() / 180), 0, 6.3); g.fill(); g.stroke(); } }
   g.lineWidth = 2;
-  for (const hd of G.herds) { if (!hd.known) continue; g.fillStyle = { zebra: '#ffffff', gnoe: '#4a403a', gazelle: '#f0a04a', koe: '#8a5a3a' }[hd.kind]; g.strokeStyle = 'rgba(0,0,0,0.75)'; g.beginPath(); g.arc(m(hd.x), m(hd.z), 6, 0, 6.3); g.fill(); g.stroke(); }
+  for (const hd of G.herds) { if (!hd.known) continue; g.fillStyle = SPECIES[hd.kind].mini || '#ccc'; g.strokeStyle = 'rgba(0,0,0,0.75)'; g.beginPath(); g.arc(m(hd.x), m(hd.z), 6, 0, 6.3); g.fill(); g.stroke(); }
   g.strokeStyle = '#c0392b'; g.lineWidth = 3; for (const c of G.carcasses) if (c.meat > 0) { const x = m(c.x), y = m(c.z); g.beginPath(); g.moveTo(x - 5, y - 5); g.lineTo(x + 5, y + 5); g.moveTo(x + 5, y - 5); g.lineTo(x - 5, y + 5); g.stroke(); }
   if (G.chapter >= 2) { const x = m(P.den.x), y = m(P.den.z); g.fillStyle = '#e8c27a'; g.strokeStyle = '#000'; g.lineWidth = 2; g.beginPath(); g.moveTo(x, y - 9); g.lineTo(x + 8, y + 6); g.lineTo(x - 8, y + 6); g.closePath(); g.fill(); g.stroke(); }
   if (V.seen) { const x = m(V.x), y = m(V.z); g.fillStyle = '#c96b3a'; g.strokeStyle = '#000'; g.lineWidth = 2; g.beginPath(); g.rect(x - 7, y - 3, 14, 9); g.moveTo(x - 10, y - 3); g.lineTo(x, y - 12); g.lineTo(x + 10, y - 3); g.closePath(); g.fill(); g.stroke(); for (const o of V.men) if (o.st === 'hunt') { g.fillStyle = '#ff3b30'; g.fillRect(m(o.x) - 4, m(o.z) - 4, 8, 8); g.strokeRect(m(o.x) - 4, m(o.z) - 4, 8, 8); } }
+  for (const b of F.brutes) if (!b.calf && b.st !== 'gone' && Math.hypot(b.x - p.x, b.z - p.z) < 300) { const x = m(b.x), y = m(b.z); g.fillStyle = '#9a9490'; g.strokeStyle = '#000'; g.lineWidth = 2; g.beginPath(); g.moveTo(x, y - 7); g.lineTo(x + 7, y); g.lineTo(x, y + 7); g.lineTo(x - 7, y); g.closePath(); g.fill(); g.stroke(); }
+  for (const pk of F.packs) if (pk.seen && pk.st !== 'off') { const x = m(pk.den.x), y = m(pk.den.z); g.fillStyle = '#7a4a2a'; g.strokeStyle = '#000'; g.lineWidth = 2; g.beginPath(); g.arc(x, y, 6, Math.PI, 0); g.closePath(); g.fill(); g.stroke(); }
   // wind
   g.strokeStyle = 'rgba(255,255,255,0.5)'; g.lineWidth = 2; const wx = 30, wy = 30; g.beginPath(); g.moveTo(wx - G.wind.x * 14, wy - G.wind.z * 14); g.lineTo(wx + G.wind.x * 14, wy + G.wind.z * 14); g.lineTo(wx + G.wind.x * 14 - (G.wind.x * 0.8 + G.wind.z * 0.6) * 9, wy + G.wind.z * 14 - (G.wind.z * 0.8 - G.wind.x * 0.6) * 9); g.stroke();
+  if (big) {
+    g.font = '600 13px Segoe UI, sans-serif'; g.textAlign = 'center'; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,0.8)'; g.fillStyle = '#f4ead8';
+    const lab = (t, x, z, dy = -14) => { g.strokeText(t, m(x), m(z) + dy); g.fillText(t, m(x), m(z) + dy); };
+    if (G.chapter >= 2) lab(P.owned ? 'Jouw hol' : 'Troep', P.den.x, P.den.z); if (P.owned && !RL.rivalDown) lab('Rode Manen', RL.rival.den.x, RL.rival.den.z); if (V.seen) lab('Dorp', V.x, V.z, -18);
+    if (P.owned) for (const t of TR.list) if (!t.down) { const x = m(t.den.x), y = m(t.den.z); g.fillStyle = 'rgb(' + (t.peace ? '110,190,120' : t.col) + ')'; g.strokeStyle = '#000'; g.lineWidth = 2; g.beginPath(); g.moveTo(x, y - 9); g.lineTo(x + 8, y + 6); g.lineTo(x - 8, y + 6); g.closePath(); g.fill(); g.stroke(); g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,0.8)'; g.fillStyle = '#f4ead8'; lab(RU.known[t.id] ? t.name : 'Onbekende troep', t.den.x, t.den.z); }
+    for (const pk of F.packs) if (pk.seen && pk.st !== 'off') lab(pk.kind === 'hond' ? 'Hondenhol' : 'Hyenahol', pk.den.x, pk.den.z);
+    for (const hd of G.herds) if (hd.known && hd.members.length) lab(SPECIES[hd.kind].pl, hd.x, hd.z, 20);
+  }
   // jij
   g.save(); g.translate(m(p.x), m(p.z)); g.rotate(p.h + Math.PI / 2); g.fillStyle = '#ffd36b'; g.strokeStyle = '#000'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(0, -13); g.lineTo(9, 10); g.lineTo(0, 5); g.lineTo(-9, 10); g.closePath(); g.fill(); g.stroke(); g.restore();
 }
@@ -156,7 +171,7 @@ const _v = new THREE.Vector3();
 function project(x, y, z) { _v.set(x, y, z).project(camera); if (_v.z > 1 || Math.abs(_v.x) > 1.1 || Math.abs(_v.y) > 1.1) return null; return { x: (_v.x * 0.5 + 0.5) * window.innerWidth, y: (-_v.y * 0.5 + 0.5) * window.innerHeight }; }
 
 // ---------- invoer ----------
-const keys = {}, inp = { mx: 0, mz: 0, sprint: false, stalkToggle: false, leapPressed: false, actPressed: false, restToggle: false, followToggle: false, roarPressed: false, markPressed: false };
+const keys = {}, inp = { mx: 0, mz: 0, sprint: false, stalkToggle: false, leapPressed: false, actPressed: false, restToggle: false, followToggle: false, roarPressed: false, markPressed: false, dragPressed: false };
 let paused = false, photo = false, mouseMove = false, rdrag = false, mouse = { x: 0, y: 0 }, lastM = { x: 0, y: 0 };
 window.addEventListener('keydown', (e) => {
   if (e.repeat) { if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault(); return; }
@@ -168,15 +183,35 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyZ') inp.restToggle = true;
   if (e.code === 'KeyF') inp.followToggle = true;
   if (e.code === 'KeyT') inp.markPressed = true;
+  if (e.code === 'KeyX') inp.dragPressed = true;
   if (e.code === 'KeyR' && !G.dead) { inp.roarPressed = true; sfx.roar(); G.shake = 0.3; for (const q of G.prey) if (Math.hypot(q.x - G.player.x, q.z - G.player.z) < 90) q.alert = Math.min(1, q.alert + 0.7); }
+  if (e.code === 'Tab') e.preventDefault();
+  if (overlay) { if (['Escape', 'KeyI', 'F1', 'KeyY'].includes(e.code)) setOverlay(null); e.preventDefault(); return; }
   if (e.code === 'KeyH' || (e.code === 'Escape' && DN.open)) { if (paused && !DN.open) return; paused = toggleDen(); $('pause').style.display = 'none'; return; }
+  if ((e.code === 'KeyL' || e.code === 'KeyJ') && (!paused || DN.open)) { paused = toggleDen(true, e.code === 'KeyL' ? 'story' : P.owned ? 'dyn' : 'king'); return; }
   if (DN.open) return;
+  if ((e.code === 'KeyI' || e.code === 'F1') && !paused) { setOverlay('help'); e.preventDefault(); return; }
+  if (e.code === 'KeyY' && !paused) { setOverlay('map'); return; }
+  if (e.code === 'Tab') command('def');
+  if (e.code === 'KeyG') command('call');
+  if (e.code === 'KeyB') command('wait');
+  if (e.code === 'KeyO') practice();
+  if (e.code === 'KeyK') { save(); banner('', 'Spel opgeslagen', 2); }
+  if (e.code === 'KeyV') { G.scentMode = !G.scentMode; banner('', G.scentMode ? 'Geurmodus aan: je ziet waar kuddes, aas en roofdieren zijn' : 'Geurmodus uit', 2.5); }
+  if (e.code === 'KeyU') { AUTO.on = !AUTO.on; AUTO.herd = null; banner('', AUTO.on ? 'Automatische piloot aan: je leeuw zorgt voor zichzelf (U = uit)' : 'Automatische piloot uit', 3); }
+  if (e.code === 'Equal' || e.code === 'NumpadAdd') { G.speedK = Math.min(4, G.speedK * 2); banner('', 'Tijd ' + G.speedK + '× zo snel', 1.5); }
+  if (e.code === 'Minus' || e.code === 'NumpadSubtract') { G.speedK = Math.max(1, G.speedK / 2); banner('', G.speedK === 1 ? 'Tijd op gewone snelheid' : 'Tijd ' + G.speedK + '× zo snel', 1.5); }
   if (e.code === 'KeyP' || e.code === 'Escape') { paused = !paused; $('pause').style.display = paused ? 'block' : 'none'; }
   if (e.code === 'F8') { photo = !photo; $('hud').classList.toggle('hide', photo); e.preventDefault(); }
   if (e.code === 'KeyM') { muted = !muted; setMute(muted); }
   if (e.code.startsWith('Arrow')) e.preventDefault();
 });
-let muted = false;
+let muted = false, overlay = null, tipT = 0;
+function showTip(t) { $('tip').textContent = t; $('tip').style.display = 'block'; tipT = 9; }
+function setOverlay(o) {
+  overlay = o; paused = !!o; $('help').style.display = o === 'help' ? 'block' : 'none'; $('bigmap').style.display = o === 'map' ? 'block' : 'none';
+  if (o === 'help') $('help').innerHTML = HELP; if (o === 'map') drawMini($('bigC'), 640, true);
+}
 window.addEventListener('keyup', (e) => { keys[e.code] = false; });
 window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouseMove = false; rdrag = false; });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -210,7 +245,8 @@ function readInput(dt) {
 // ---------- gebeurtenissen ----------
 function handleEvents() {
   for (const e of G.events) {
-    if (e.type === 'kill') { banner(e.by ? 'De troep jaagt mee' : 'Prooi gevangen', e.text); sfx.hit(); onKill(e); if (!e.by) for (const l of P.lions) l.tired = Math.max(l.tired, 25); save(); }
+    if (G.hooks.hero) G.hooks.hero(e); if (G.hooks.rule) G.hooks.rule(e);
+    if (e.type === 'kill') { const sc = heroKill(e); banner(e.by ? 'De troep jaagt mee' : sc && sc.b.length ? sc.b.join(' · ') : 'Prooi gevangen', e.text + (sc ? '  ' + '★'.repeat(sc.stars) : '')); sfx.hit(); onKill(e); if (!e.by) for (const l of P.lions) l.tired = Math.max(l.tired, 25); save(); }
     else if (e.type === 'chapterStart') { banner('Hoofdstuk ' + e.n, e.text, 4.5); save(); }
     else if (e.type === 'duel') { banner('Duel', e.text, 3); sfx.roar(); }
     else if (e.type === 'crown') { banner('Overwinning', e.text, 6); sfx.chapter(); setTimeout(() => sfx.roar(), 900); save(); }
@@ -236,6 +272,22 @@ function handleEvents() {
     else if (e.type === 'manhit') { banner('', e.text, 2); sfx.hit(); }
     else if (e.type === 'speared') { banner('', e.text, 1.5); }
     else if (e.type === 'lost') { banner('', e.text, 4); }
+    else if (e.type === 'ach') { banner('Prestatie', e.text, 4); sfx.chapter(); }
+    else if (e.type === 'level') { banner('Nieuw niveau', e.text, 4.5); sfx.chapter(); }
+    else if (e.type === 'star') { banner('Faam ' + '★'.repeat(e.n), e.text, 5.5); sfx.chapter(); }
+    else if (e.type === 'tip') showTip(e.text);
+    else if (e.type === 'daily') { banner('Dagdoel behaald', e.text, 2.8); sfx.goal(); }
+    else if (e.type === 'alarm') { banner('', e.text, 3.5); sfx.spotted(); }
+    else if (e.type === 'ally') { banner('Bondgenoot', e.text, 6); sfx.chapter(); }
+    else if (e.type === 'nemesis') { banner('Uitdager', e.text, 5.5); sfx.roar(); }
+    else if (e.type === 'victory') { banner('Koning van de Serengeti', e.text, 10); sfx.chapter(); setTimeout(() => sfx.roar(), 900); save(); }
+    else if (e.type === 'brute') { banner('Gevaar', e.text, 4); if (e.kind !== 'olifant' || !play('olifant', 0.7)) sfx.spotted(); }
+    else if (e.type === 'trample') { banner('', e.text, 2.5); sfx.hit(); }
+    else if (e.type === 'pack') { banner(e.kind === 'hond' ? 'Wilde honden' : "Hyena's", e.text, 5); if (e.kind !== 'hyena' || !play('hyena', 0.6)) sfx.spotted(); }
+    else if (e.type === 'thief') { banner('Prooi gestolen', e.text, 4.5); sfx.miss(); }
+    else if (e.type === 'scav') { banner('Buit', e.text, 4); sfx.goal(); }
+    else if (e.type === 'predhit') { if (!e.quiet) banner('Verjaagd', e.text, 3); sfx.goal(); }
+    else if (e.type === 'denkill') { banner('Hol vernietigd', e.text, 5); sfx.chapter(); save(); }
     else if (e.type === 'hurt') { sfx.hit(); }
     else if (e.type === 'hit') { sfx.hit(); if (!e.quiet) banner('', e.text, 1.2); }
     else if (e.type === 'info') banner('', e.text, 2);
@@ -247,7 +299,7 @@ function handleEvents() {
     else if (e.type === 'splash' || e.type === 'drink') sfx.splash();
     else if (e.type === 'spotted') sfx.spotted();
     else if (e.type === 'tired') banner('', e.text, 1.5);
-    else if (e.type === 'dead') { localStorage.removeItem(SAVE); $('overP').textContent = e.text; setTimeout(() => { $('over').style.display = 'flex'; }, 1800); }
+    else if (e.type === 'dead') { localStorage.removeItem(SAVE); const fw = farewell(e.text); $('overP').innerHTML = e.text + '<br><br><b>' + fw[0] + '</b><br>' + fw[1] + (fw[2] ? '<br><small>' + fw[2] + '</small>' : ''); AUTO.on = false; setTimeout(() => { $('over').style.display = 'flex'; }, 1800); }
   }
   G.events.length = 0;
 }
@@ -255,19 +307,20 @@ function handleEvents() {
 const SAVE = 'lion3d-save-v1';
 function save() {
   if (!G.started || G.dead || P.duel) return; const p = G.player;
-  try { localStorage.setItem(SAVE, JSON.stringify({ v: 1, time: G.time, day: G.day, chapter: G.chapter, done: G.goals.filter(g => g.done).map(g => g.id), chapterDone: G.chapterDone, kills: G.kills, wind: G.wind.ang, p: { x: p.x, z: p.z, h: p.h, hunger: p.hunger, thirst: p.thirst, health: p.health, stamina: p.stamina }, pride: { owned: P.owned, band: P.band, food: P.food, follow: P.follow, kingGone: P.kingGone }, realm: saveRealm(), dyn: saveDynasty(), vil: saveVillage(), tr: saveTribes(), den: saveDen() })); } catch (e) { }
+  try { localStorage.setItem(SAVE, JSON.stringify({ v: 1, time: G.time, day: G.day, chapter: G.chapter, done: G.goals.filter(g => g.done).map(g => g.id), chapterDone: G.chapterDone, kills: G.kills, wind: G.wind.ang, p: { x: p.x, z: p.z, h: p.h, hunger: p.hunger, thirst: p.thirst, health: p.health, stamina: p.stamina }, pride: { owned: P.owned, band: P.band, food: P.food, follow: P.follow, kingGone: P.kingGone }, realm: saveRealm(), dyn: saveDynasty(), vil: saveVillage(), tr: saveTribes(), den: saveDen(), fau: saveFauna(), hero: saveHero(), rule: saveRule() })); } catch (e) { }
 }
 function load() {
   let s; try { s = JSON.parse(localStorage.getItem(SAVE)); } catch (e) { } if (!s || s.v !== 1) return false;
   const p = G.player; G.time = s.time; G.day = s.day; G.kills = s.kills; G.wind.ang = s.wind || 0; Object.assign(p, s.p);
   setChapter(s.chapter, true); for (const g of G.goals) if (s.done.includes(g.id)) g.done = true; G.chapterDone = s.chapterDone;
-  Object.assign(P, s.pride); P.day = G.day; loadRealm(s.realm); loadDynasty(s.dyn); loadVillage(s.vil); loadTribes(s.tr); loadDen(s.den); seasonSnap(G);
+  Object.assign(P, s.pride); P.day = G.day; loadRealm(s.realm); loadDynasty(s.dyn); loadVillage(s.vil); loadTribes(s.tr); loadDen(s.den); loadFauna(s.fau); loadHero(s.hero); loadRule(s.rule); seasonSnap(G);
   if (P.owned || P.kingGone) { P.kingGone = true; P.king.A.root.visible = false; for (const l of P.lions) { l.x = p.x + Math.cos(l.i) * 6; l.z = p.z + Math.sin(l.i) * 6; } }
   cam.x = p.x; cam.z = p.z; return true;
 }
 setInterval(save, 15000);
 function start(cont) {
   if (G.started) return; if (cont === true) load(); else localStorage.removeItem(SAVE);
+  $('who').textContent = H.name;
   G.started = true; initAudio();
   $('title').style.opacity = 0; setTimeout(() => { $('title').style.display = 'none'; }, 800); $('hud').classList.remove('hide');
   cam.tyaw = cam.yaw; banner('Hoofdstuk ' + G.chapter, G.chapterName, 4.5);
@@ -283,9 +336,16 @@ let fpsNow = 60; let last = performance.now(), T = 0, stepT = 0, fpsAcc = 0, fps
 function frame(dt) {
   readInput(dt);
   const sdt = dt * (G.slow > 0 ? 0.3 : 1);
+  if (tipT > 0) { tipT -= dt; if (tipT <= 0) $('tip').style.display = 'none'; }
   if (!paused) {
-    update(sdt, inp, cam);
-    inp.stalkToggle = inp.leapPressed = inp.actPressed = inp.restToggle = inp.followToggle = inp.roarPressed = inp.markPressed = false;
+    if (G.speedK > 1 && (P.duel || V.hunt || G.player.health < 35 || G.dead)) G.speedK = 1;
+    for (let n = 0; n < G.speedK; n++) {
+      if (AUTO.on) autoStep(inp, sdt);
+      update(sdt, inp, cam);
+      inp.stalkToggle = inp.leapPressed = inp.actPressed = inp.restToggle = inp.followToggle = inp.roarPressed = inp.markPressed = inp.dragPressed = false;
+      if (n < G.speedK - 1) handleEvents();
+    }
+    inp.stalkToggle = inp.leapPressed = inp.actPressed = inp.restToggle = inp.followToggle = inp.roarPressed = inp.markPressed = inp.dragPressed = false;
     T += sdt;
     handleEvents();
     // stof bij rennen
@@ -327,7 +387,7 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 initDenUI($('den'));
-window.LION = { G, W, P, RL, D, V, SE, TR, DN, toggleDen, onKill, animate, cam, frame, update, save, load, setChapter, start, inp, keys, sky, renderer, scene, camera, THREE, setPaused: (v) => { paused = v; } };
+window.LION = { H, RU, AUTO, autoStep, command, practice, handleEvents, setOverlay, drawMini, F, makeAnimal, SPECIES, place, G, W, P, RL, D, V, SE, TR, DN, toggleDen, onKill, animate, cam, frame, update, save, load, setChapter, start, inp, keys, sky, renderer, scene, camera, THREE, setPaused: (v) => { paused = v; } };
 frame(0.016);
 $('load').style.opacity = 0; setTimeout(() => $('load').remove(), 700);
 if (!qs.get('manual')) requestAnimationFrame((t) => { last = t; loop(t); });

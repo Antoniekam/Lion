@@ -4,7 +4,7 @@ import * as W from './world.js';
 import { clamp, lerp, smooth, TAU } from './util.js';
 
 export const YEAR = 6;   // dagen per jaar: 3 regentijd, 3 droge tijd
-export const SE = { uGreen: { value: 1 }, uWet: { value: 0 }, rain: 0, wet: 0, dry: false, yd: 0, name: 'Regentijd', was: null, trek: 0 };
+export const SE = { uGreen: { value: 1 }, uWet: { value: 0 }, rain: 0, wet: 0, dry: false, yd: 0, name: 'Regentijd', was: null, trek: 0, severe: false, year: 0 };
 
 export const yearDay = (G) => (((G.day - 1) + G.time / 24 + 1) % YEAR + YEAR) % YEAR;
 // buien vallen alleen in de regentijd, in vlagen
@@ -41,7 +41,9 @@ export function seasonSnap(G) {
 }
 
 export function updateSeason(G, dt, tscale, emit) {
-  const yd = SE.yd = yearDay(G); SE.dry = yd >= 3; SE.name = SE.dry ? 'Droge tijd' : 'Regentijd';
+  const yd = SE.yd = yearDay(G); SE.dry = yd >= 3; SE.year = Math.floor((G.day + G.time / 24) / YEAR);
+  SE.severe = SE.dry && SE.year % 3 === 1;   // elk derde jaar is de droogte streng
+  SE.name = SE.severe ? 'Strenge droogte' : SE.dry ? 'Droge tijd' : 'Regentijd';
   SE.uGreen.value = SE.dry ? 1 - smooth((yd - 3) / 1.3) : Math.max(smooth(yd / 0.7), 0);
   const target = shower(yd) ? 1 : 0;
   SE.rain = clamp(SE.rain + (target - SE.rain > 0 ? 0.11 : -0.07) * dt * (tscale > 1 ? 3 : 1), 0, 1);
@@ -49,7 +51,7 @@ export function updateSeason(G, dt, tscale, emit) {
   if (SE.was === null) SE.was = SE.dry;
   if (SE.was !== SE.dry) {
     SE.was = SE.dry; SE.trek = 200;
-    emit('season', SE.dry ? 'De grote trek: de kuddes trekken naar de rivier' : 'De regens zijn terug, de kuddes verspreiden zich over de vlakte', { dry: SE.dry });
+    emit('season', SE.severe ? 'Strenge droogte: water is schaars en de kuddes krijgen geen jongen' : SE.dry ? 'De grote trek: de kuddes trekken naar de rivier' : 'De regens zijn terug, de kuddes verspreiden zich over de vlakte', { dry: SE.dry });
   }
   if (SE.trek > 0) SE.trek -= dt * tscale;
 }

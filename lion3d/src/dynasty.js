@@ -28,7 +28,7 @@ function promote(c) { D.cubs.splice(D.cubs.indexOf(c), 1); c.i = P.lions.length 
 function grownUp(c) {
   c.age = 1;
   if (c.male) {
-    if (P.lions.some(l => l.heir)) { remove(c); emit('info', c.name + ' is volwassen en trekt weg als zwerver'); return; }
+    if (P.lions.some(l => l.heir)) { remove(c); if (G.hooks.prince) { G.hooks.prince(c.name, c.bastard); emit('info', c.name + ' is volwassen: hij is nu prins van je troep'); } else emit('info', c.name + ' is volwassen en trekt weg als zwerver'); return; }
     const A = makeAnimal('leeuw', D.seed++); D.scene.remove(c.A.root); D.scene.add(A.root); c.A = A; c.S = A.S; c.kind = 'leeuw'; c.heir = true; c.child = false;
     emit('heir', c.name + ' is volwassen: je erfgenaam'); goal('heir');
   } else { emit('info', c.name + ' is volwassen en jaagt nu mee als leeuwin'); c.child = false; goal('heir'); }
@@ -51,16 +51,16 @@ function succeed() {
   const h = P.lions.find(l => l.heir) || P.lions.find(l => l.child && l.male && l.age >= 0.5); if (!h) return false;
   const p = G.player; p.x = h.x; p.z = h.z; p.h = h.h; p.health = 100; p.hunger = 70; p.thirst = 70; p.stamina = 100; p.act = null; p.leap = null; p.vx = p.vz = 0; p.stalk = false;
   remove(h); D.gen++; P.duel = null; P.band = Math.max(20, P.band - 10);
-  emit('succeed', h.name + ' neemt de troep over', { gen: D.gen }); return true;
+  emit('succeed', h.name + ' neemt de troep over', { gen: D.gen, name: h.name }); return true;
 }
 
 export function updateDynasty(dt, inp, tscale) {
   const p = G.player, on = P.owned && G.chapter >= 5 && !G.dead;
   // ---------- welpen bij het hol ----------
-  const dAge = dt * tscale / (720 * D.growDays);
+  const dAge = dt * tscale / (720 * D.growDays) * G.mod.cub * (G.flags.cubFood > 1 ? 1.15 : 1);
   for (let n = D.cubs.length - 1; n >= 0; n--) {
     const c = D.cubs[n]; c.age += dAge;
-    if (P.food < 22) c.hp -= dt * tscale * 0.25; else c.hp = Math.min(100, c.hp + dt * (denCount('oppas') ? 1.2 : 0.5));
+    if (P.food < 22) c.hp -= dt * tscale * 0.25; else c.hp = Math.min(100, c.hp + dt * (denCount('oppas') ? 1.2 : 0.5) * (G.flags.cubFood || 1));
     if (c.hp <= 0) { remove(c); denLog('lost'); emit('cubdead', c.name + ' heeft het niet gehaald'); P.band = Math.max(0, P.band - 8); continue; }
     c.A.root.scale.setScalar(sizeOf(c));
     if (c.age >= 0.5) { promote(c); continue; }
@@ -75,10 +75,10 @@ export function updateDynasty(dt, inp, tscale) {
   // ---------- jongelingen in de troep groeien door ----------
   for (const l of young()) { l.age += dAge; if (l.age >= 1) grownUp(l); else l.A.root.scale.setScalar(sizeOf(l)); }
   // ---------- nieuw nest ----------
-  if (on && !D.cubs.length && young().length < 2 && P.lions.length < 9) { D.litterT -= dt * tscale * (P.food > 45 ? 1 : 0.2); if (D.litterT <= 0) { litter(); D.litterT = 720 * 1.2; } }
+  if (on && !D.cubs.length && young().length < 2 && (!D.born || P.lions.filter(l => !l.child && !l.heir).length < (G.flags.cap || 9))) { D.litterT -= dt * tscale * (P.food > 45 ? 1 : 0.2) * G.mod.cub; if (D.litterT <= 0) { litter(); D.litterT = 720 * 1.2; } }
   // ---------- hyena's ----------
   const was = D.night; D.night = G.night;
-  if (on && D.night && !was && D.cubs.length && !D.raid && (D.raidT++ === 0 || R() < 0.65)) {
+  if (on && D.night && !was && D.cubs.length && !D.raid && !(G.flags.hyQuiet > G.day) && (D.raidT++ === 0 || R() < 0.65)) {
     const a = R() * TAU; let ok = false;
     for (let k = 0; k < 20 && !ok; k++) { const b = a + k * 0.4, x = P.den.x + Math.cos(b) * 150, z = P.den.z + Math.sin(b) * 150; if (passable(x, z, 2) && W.heightAt(x, z) > 0.8) { D.hy.forEach((h, i) => { h.x = x + i * 3; h.z = z + (i % 2) * 3; h.st = 'come'; h.fear = 0; h.t = 70; h.vis = true; h.h = b + Math.PI; }); ok = true; } }
     if (ok) { D.raid = true; emit('hyenas', "Hyena's sluipen naar je welpen"); }
@@ -88,13 +88,13 @@ export function updateDynasty(dt, inp, tscale) {
     if (h.st === 'off') continue; active++; h.t -= dt; h.look = 0;
     const dp = dist(h, p), near = P.lions.filter(l => !l.child && dist(l, h) < 30).length;
     if (h.st !== 'flee') {
-      h.fear += dt * (near * 0.45 + (dp < 9 ? 0.5 : 0)); if (inp.roarPressed && dp < 45) h.fear += 0.7;
+      h.fear += dt * (near * 0.45 + (dp < 9 ? 0.5 : 0)); if (inp.roarPressed && dp < 45) h.fear += 0.7 * G.mod.roar;
       if (h.fear >= 1 || h.t <= 0 || !D.cubs.length) { h.st = 'flee'; if (h.fear >= 1 && h.i === 0 && near) denLog('hy'); if (h.fear >= 1 && h.i === 0) emit('info', near ? "De leeuwinnen jagen de hyena's weg" : "De hyena's druipen af"); }
     }
     if (h.st === 'come') { const d = go(h, P.den.x, P.den.z, 5.2, dt, 4); h.mode = 'move'; if (d < 20) h.st = 'harass'; }
     else if (h.st === 'harass') {
       let c = null, bd = 1e9; for (const o of D.cubs) { const d = dist(o, h) + (o === h.tgt ? -3 : 0); if (d < bd) { bd = d; c = o; } } h.tgt = c;
-      if (c) { steer(h, Math.atan2(c.z - h.z, c.x - h.x), 6.4, dt, 5); h.mode = 'move'; if (dist(c, h) < 1.5) { c.hp -= 9 * dt * (denCount('oppas') ? 0.45 : 1); h.speed *= 0.9; } }
+      if (c) { steer(h, Math.atan2(c.z - h.z, c.x - h.x), 6.4, dt, 5); h.mode = 'move'; if (dist(c, h) < 1.5) { c.hp -= 9 * dt * (denCount('oppas') ? 0.45 : 1) * (G.mod.cubDmg || 1); h.speed *= 0.9; } }
     } else { steer(h, Math.atan2(h.z - P.den.z, h.x - P.den.x), 9.5, dt, 4); h.mode = 'move'; if (dist(h, P.den) > 170 && dp > 60) { h.st = 'off'; h.vis = false; h.A.root.visible = false; continue; } }
     const vis = dp < 170; if (h.A.root.visible !== vis) h.A.root.visible = vis; if (vis) { place(h); animate(h.A, dt, { speed: h.speed, mode: h.mode, lookYaw: 0 }); }
     if (h.st !== 'flee' && h.i === 0 && dp > 30) G.pointers.push({ x: h.x, z: h.z, label: "Hyena's" });
@@ -108,9 +108,9 @@ export function updateDynasty(dt, inp, tscale) {
   }
 }
 export function dynKill(e) { if (G.chapter >= 5 && young().some(l => Math.hypot(l.x - e.x, l.z - e.z) < 80)) goal('teach'); }
-export function saveDynasty() { return { gen: D.gen, born: D.born, litterT: D.litterT, raidT: D.raidT, cubs: D.cubs.map(c => ({ n: c.name, m: c.male, a: c.age, hp: c.hp })), young: P.lions.filter(l => l.age !== undefined).map(l => ({ n: l.name, m: l.male, a: l.age, heir: !!l.heir, child: !!l.child })) }; }
+export function saveDynasty() { return { gen: D.gen, born: D.born, litterT: D.litterT, raidT: D.raidT, cubs: D.cubs.map(c => ({ n: c.name, m: c.male, a: c.age, hp: c.hp, b: !!c.bastard })), young: P.lions.filter(l => l.age !== undefined).map(l => ({ n: l.name, m: l.male, a: l.age, heir: !!l.heir, child: !!l.child })) }; }
 export function loadDynasty(s) {
   if (!s) return; D.gen = s.gen || 1; D.born = s.born || 0; D.litterT = s.litterT ?? 20; D.raidT = s.raidT || 0;
-  for (const c of s.cubs || []) D.cubs.push(mkCub(c.n, c.m, c.a, c.hp));
+  for (const c of s.cubs || []) { const o = mkCub(c.n, c.m, c.a, c.hp); o.bastard = !!c.b; D.cubs.push(o); }
   for (const c of s.young || []) { const l = mkCub(c.n, c.m, c.a); l.child = c.child; l.heir = c.heir; l.i = P.lions.length + 1; l.st = 'follow'; P.lions.push(l); }
 }

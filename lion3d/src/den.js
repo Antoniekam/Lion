@@ -13,7 +13,7 @@ export const JOBS = {
   mee: { n: 'Met mij mee', d: 'Volgen jou op jacht en in gevechten (F = volgen of thuisblijven)', col: '#d8d0a0' },
 };
 const ORDER = ['jager', 'wachter', 'oppas', 'mee'];
-export const DN = { open: false, auto: false, prio: 'eten', n: { jager: 0, wachter: 0, oppas: 0 }, day: 0, log: null, report: null, told: false };
+export const DN = { tab: 'taken', open: false, auto: false, prio: 'eten', n: { jager: 0, wachter: 0, oppas: 0 }, day: 0, log: null, report: null, told: false };
 const newLog = () => ({ trips: 0, ok: 0, food: 0, intr: 0, hy: 0, lost: 0 });
 DN.log = newLog();
 export const adults = () => P.lions.filter(l => !l.child && !l.heir);
@@ -42,9 +42,12 @@ export function denJob(l, dt) {
   if (l.job !== 'jager') return false;
   if (!l.trip) {
     l.tripT = (l.tripT === undefined ? 30 : l.tripT) - dt;
-    if (l.tripT > 0 || P.food > 92 || D.raid) return false;
-    let best = null, bd = 420; for (const h of G.herds) { if (h.kind === 'koe' || !h.members.length) continue; const d = Math.hypot(h.x - P.den.x, h.z - P.den.z); if (d < bd) { bd = d; best = h; } }
+    const ht = G.flags.huntTime;
+    if (l.tripT > 0 || P.food > 92 || D.raid || l.hurtT > 0 || (ht === 0 && G.night) || (ht === 1 && !G.night)) return false;
+    let best = null, bd = 420; const dryB = G.flags.seasonDen ? 200 : 0, cattle = G.flags.cattle && R() < 0.3;
+    for (const h of G.herds) { if ((h.dom && !cattle) || (cattle && !h.dom) || !h.members.length || (h.S_need = h.members[0].S.need) > 1 && G.flags.risk <= 0) continue; if (!G.flags.poach && G.hooks.regOwn && G.hooks.regOwn(h.x, h.z) > 1) continue; const d = Math.hypot(h.x - P.den.x, h.z - P.den.z) - (h.dryHome ? dryB : 0); if (d < bd) { bd = d; best = h; } }
     if (!best) { l.tripT = 60; return false; }
+    if (P.cmd) return false;
     l.trip = { h: best, st: 'out', t: 0 }; DN.log.trips++;
   }
   const T = l.trip, h = T.h; T.t += dt;
@@ -53,11 +56,11 @@ export function denJob(l, dt) {
     if (d < 45) { T.st = 'stalk'; T.w = 7 + R() * 6; } else if (T.t > 150) T.st = 'back';
   } else if (T.st === 'stalk') {
     l.mode = 'stalk'; go(l, h.x, h.z, 1.4, dt); T.w -= dt;
-    if (T.w <= 0) { T.st = 'back'; T.ok = R() < 0.3 + P.band * 0.004; if (T.ok && Math.hypot(l.x - G.player.x, l.z - G.player.z) > 60 && h.members.length > 3) { const q = h.members[h.members.length - 1]; if (q && q.state !== 'down') { h.members.pop(); G.prey.splice(G.prey.indexOf(q), 1); G.scene.remove(q.A.root); } } }
+    if (T.w <= 0) { T.st = 'back'; T.ok = R() < 0.3 + P.band * 0.004 + (G.flags.risk || 0) + (G.night ? 0.08 : 0) + (G.flags.seasonDen ? 0.1 : 0) + (G.flags.poach ? 0.06 : 0) + 0.03 * hxl(l); if (G.hooks.tripDone) G.hooks.tripDone(l, T); if (T.ok && Math.hypot(l.x - G.player.x, l.z - G.player.z) > 60 && h.members.length > 3) { const q = h.members[h.members.length - 1]; if (q && q.state !== 'down') { h.members.pop(); G.prey.splice(G.prey.indexOf(q), 1); G.scene.remove(q.A.root); } } }
   } else {
     l.mode = 'move'; const d = go(l, P.den.x + Math.cos(l.i) * 4, P.den.z + Math.sin(l.i) * 4, T.ok ? 3.6 : 5, dt);
     if (d < 6) {
-      if (T.ok) { const f = 12; P.food = Math.min(100, P.food + f); P.band = Math.min(100, P.band + 1); DN.log.ok++; DN.log.food += f; if (Math.hypot(P.den.x - G.player.x, P.den.z - G.player.z) < 120) emit('info', l.name + ' brengt een prooi naar het hol'); }
+      if (T.ok) { const f = h.dom ? 18 : h.members[0] && h.members[0].S.big ? 15 : 12; P.food = Math.min(100, P.food + f); P.band = Math.min(100, P.band + 1); DN.log.ok++; DN.log.food += f; if (Math.hypot(P.den.x - G.player.x, P.den.z - G.player.z) < 120) emit('info', l.name + ' brengt een prooi naar het hol'); }
       l.trip = null; l.tripT = 110 + R() * 90; l.st = 'rest'; l.timer = 8;
     }
   }
@@ -80,38 +83,51 @@ export function updateDen(dt) {
   }
 }
 
-// ---------- scherm ----------
+// ---------- scherm met tabbladen ----------
 let el = null;
+const TABS = [];
+export function addTab(t) { TABS.push(t); TABS.sort((x, y) => x.o - y.o); }
 const bar = (lbl, v, col, txt) => `<div class="dr"><span>${lbl}</span><i><b style="width:${Math.round(clamp(v, 0, 1) * 100)}%;background:${col}"></b></i><em>${txt}</em></div>`;
-export function renderDen() {
-  if (!el) return; assign();
-  const A = adults(), cubs = D.cubs.length, guards = denCount('wachter') + denCount('oppas'), safe = clamp(0.25 + guards * 0.25 + (P.follow ? 0 : 0.2), 0, 1);
-  let h = `<div class="dh"><b>Hol – beheer van je troep</b><span>Dag ${G.day} · H of Esc = sluiten</span></div><div class="dg">`;
+const HXN = ['leerling', 'jaagster', 'ervaren', 'meesterjager'], hxl = (l) => ((l.hx || 0) >= 16 ? 3 : (l.hx || 0) >= 8 ? 2 : (l.hx || 0) >= 3 ? 1 : 0);
+function renderJobs() {
+  assign();
+  const A = adults(), cubs = D.cubs.length, guards = denCount('wachter') + denCount('oppas'), safe = clamp(0.25 + guards * 0.25 + (P.follow ? 0 : 0.2) + (G.flags.defend ? 0.3 : 0), 0, 1);
+  let h = '<div class="dg">';
   h += bar('Voedsel', P.food / 100, '#c9473a', Math.round(P.food) + ' / 100') + bar('Veiligheid', safe, '#7aa8e0', guards ? guards + (guards === 1 ? ' bewaker' : ' bewakers') + ' bij het hol' : 'niemand bewaakt het hol');
-  h += bar('Troepband', P.band / 100, '#e0a040', Math.round(P.band)) + bar('Groei', A.length / 8, '#8cc85a', A.length + ' leeuwinnen · ' + cubs + (cubs === 1 ? ' welp' : ' welpen')) + '</div>';
+  h += bar('Troepband', P.band / 100, '#e0a040', Math.round(P.band)) + bar('Groei', A.length / (G.flags.cap || 8), '#8cc85a', A.length + ' van ' + (G.flags.cap || 8) + ' leeuwinnen · ' + cubs + (cubs === 1 ? ' welp' : ' welpen')) + '</div>';
   h += `<div class="dp"><span>Prioriteit</span>${[['eten', 'Eten'], ['veilig', 'Veiligheid'], ['groei', 'Groei']].map(([k, t]) => `<button data-a="prio" data-v="${k}" class="${DN.prio === k && DN.auto ? 'on' : ''}">${t}</button>`).join('')}<button data-a="auto" class="${DN.auto ? 'on' : ''}" style="margin-left:auto">Automatisch verdelen: ${DN.auto ? 'AAN' : 'UIT'}</button></div>`;
   for (const j of ORDER) {
-    const J = JOBS[j], ln = A.filter(l => l.job === j), names = ln.map(l => l.name + (l.trip ? ' (op jacht)' : '')).join(', ') || '–';
+    const J = JOBS[j], ln = A.filter(l => l.job === j), names = ln.map(l => l.name + ' <em>' + HXN[hxl(l)] + (l.trip ? ', op jacht' : l.hurtT > 0 ? ', gewond' : '') + '</em>').join(', ') || '–';
     h += `<div class="dj"><u style="background:${J.col}"></u><div class="dn"><b>${J.n}</b><small>${J.d}</small></div>`;
     h += j === 'mee' ? `<div class="dc"><b>${ln.length}</b><small>de rest</small></div>` : `<div class="dc"><button data-a="cnt" data-j="${j}" data-d="-1">−</button><b>${DN.n[j]}</b><button data-a="cnt" data-j="${j}" data-d="1">+</button></div>`;
     h += `<div class="dl">${names}</div></div>`;
   }
-  h += `<div class="drp"><b>${DN.report ? 'Rapport van dag ' + DN.report.day : 'Nog geen dagrapport: dat komt bij het begin van de volgende dag'}</b>${DN.report ? DN.report.lines.map(t => `<p>${t}</p>`).join('') : ''}</div>`;
-  el.innerHTML = h;
+  h += `<div class="drp"><b>${DN.report ? 'Rapport van dag ' + DN.report.day : 'Nog geen dagrapport: dat komt bij het begin van de volgende dag'}</b>${DN.report ? DN.report.lines.map(t => `<p>${t}</p>`).join('') : ''}<p class="dim">Bevelen buiten dit scherm: F volgen of thuisblijven · G roep iedereen · B wacht hier · Tab verdedig het hol</p></div>`;
+  return h;
 }
-export function initDenUI(node, onClose) {
+function clickJobs(d) {
+  const a = d.a;
+  if (a === 'prio') { DN.prio = d.v; DN.auto = true; }
+  else if (a === 'auto') DN.auto = !DN.auto;
+  else if (a === 'cnt') { DN.auto = false; const j = d.j, dd = +d.d, tot = DN.n.jager + DN.n.wachter + DN.n.oppas; if (dd < 0 ? DN.n[j] > 0 : tot < adults().length) DN.n[j] += dd; }
+}
+addTab({ id: 'taken', o: 1, title: 'Taken', need: () => P.owned, render: renderJobs, click: clickJobs });
+export function renderDen() {
+  if (!el) return;
+  const tabs = TABS.filter(t => !t.need || t.need()); let cur = tabs.find(t => t.id === DN.tab); if (!cur) { cur = tabs[0]; DN.tab = cur.id; }
+  el.innerHTML = `<div class="dh"><b>${P.owned ? 'Hol – beheer van je troep' : 'Je leeuw'}</b><span>Dag ${G.day} · H of Esc = sluiten</span></div><div class="tabs">${tabs.map(t => `<button data-a="tab" data-v="${t.id}" class="${t === cur ? 'on' : ''}">${t.title}</button>`).join('')}</div><div class="tb">${cur.render()}</div>`;
+}
+export function initDenUI(node) {
   el = node;
   el.addEventListener('click', (e) => {
-    const b = e.target.closest('button'); if (!b) return; const a = b.dataset.a;
-    if (a === 'prio') { DN.prio = b.dataset.v; DN.auto = true; }
-    else if (a === 'auto') DN.auto = !DN.auto;
-    else if (a === 'cnt') { DN.auto = false; const j = b.dataset.j, d = +b.dataset.d, tot = DN.n.jager + DN.n.wachter + DN.n.oppas; if (d < 0 ? DN.n[j] > 0 : tot < adults().length) DN.n[j] += d; }
+    const b = e.target.closest('button'); if (!b || b.disabled) return;
+    if (b.dataset.a === 'tab') DN.tab = b.dataset.v; else { const cur = TABS.find(t => t.id === DN.tab); if (cur && cur.click) cur.click(b.dataset); }
     renderDen();
   });
 }
-export function toggleDen(v) {
+export function toggleDen(v, tab) {
   if (!el) return false; const open = v === undefined ? !DN.open : v;
-  if (open && !P.owned) { emit('info', 'Je hebt nog geen eigen troep: het hol beheer je als koning'); return false; }
+  if (tab) DN.tab = tab; else if (open && !DN.open && !P.owned) DN.tab = 'king';
   DN.open = open; el.style.display = open ? 'block' : 'none'; if (open) renderDen(); return open;
 }
 export function saveDen() { return { auto: DN.auto, prio: DN.prio, n: DN.n, told: DN.told }; }

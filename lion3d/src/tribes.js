@@ -40,6 +40,7 @@ export function initTribes(scene) {
   }
 }
 
+export function tribeSubmit(t) { subdue(t, false); P.band = Math.min(100, P.band + 6); emit('conquer2', 'De ' + t.name + ' buigen zonder strijd: hun gebied valt je toe en ' + t.join + ' sluit zich aan', { name: t.name }); check(); }
 function subdue(t, quiet) {
   t.down = true; t.peace = false; t.st = quiet ? 'gone' : 'exile'; if (quiet) t.king.A.root.visible = false;
   if (!quiet) { const rr = regAt(t.den.x, t.den.z); for (const r of RL.reg) if (r.own === t.id) { r.own = r === rr ? 1 : 0; r.claim = r === rr ? 100 : 0; } }
@@ -93,7 +94,7 @@ export function updateTribes(dt, inp) {
         k.speed = lerp(k.speed, 0, Math.min(1, dt * 6)); k.mode = t.peace ? 'idle' : 'alert'; k.look = lookAt(k, p);
         if (Math.abs(angDiff(k.h, Math.atan2(p.z - k.z, p.x - k.x))) > 1) k.h += angDiff(k.h, Math.atan2(p.z - k.z, p.x - k.x)) * Math.min(1, dt * 2);
         G.marks.push({ x: k.x, y: k.y + 2.5, z: k.z, text: 'Koning ' + t.name + (G.chapter >= 7 ? ' (' + mood(t) + ')' : ''), hot: t.rel < -40 && !t.peace });
-        if (act && t.rel < -40 && P.lost <= 0 && !P.duel && dk < 8) { t.near += dt; if (t.near > 3.5) startDuel(k, 'tribe', { wind: t.wind, dmg: t.dmg }); } else t.near = 0;
+        if (act && t.rel < -40 && !G.flags['pass' + t.id] && P.lost <= 0 && !P.duel && dk < 8) { t.near += dt; if (t.near > 3.5) startDuel(k, 'tribe', { wind: t.wind, dmg: t.dmg }); } else t.near = 0;
       } else idleAtDen(k, dt, t.den);
       if (t.st !== 'gone') show(k, dt);
     }
@@ -118,14 +119,14 @@ export function updateTribes(dt, inp) {
   if (!TR.start) TR.start = G.day;
   // wegwijzer naar de dichtstbijzijnde troep waar nog iets te doen valt
   const open = TR.list.filter(t => !t.down && !t.peace && t.st === 'home').sort((a, b) => dist(a.den, p) - dist(b.den, p))[0];
-  if (open && dist(open.den, p) > 45 && !P.duel) G.pointers.push({ x: open.den.x, z: open.den.z, label: open.name });
+  if (open && dist(open.den, p) > 45 && !P.duel) G.pointers.push({ x: open.den.x, z: open.den.z, label: G.flags['known' + open.id] ? open.name : 'Onbekende troep' });
   if (G.day !== TR.day) {
     TR.day = G.day;
     for (const t of TR.list) {
       if (t.down) continue;
       if (t.peace) { P.food = Math.min(100, P.food + 8); continue; }
       t.rel += Math.sign(t.base - t.rel) * Math.min(4, Math.abs(t.base - t.rel));
-      if (t.rel < -40) {
+      if (t.rel < -40 && !G.flags['border' + t.id]) {
         // vijandige troep pikt een grensgebied in
         let best = null, bd = 1e9; for (const r of RL.reg) if (r.own === 1 && r !== RL.home) { const d = dist(r, t.den); if (d < bd) { bd = d; best = r; } }
         if (best) { best.own = t.id; best.claim = 0; emit('raid', 'De ' + t.name + ' hebben een gebied van je ingenomen'); }

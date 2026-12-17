@@ -62,11 +62,13 @@ export function duelEnd(win, D) {
     if (win) { conquer(false); P.band = Math.min(100, P.band + 10); emit('conquer', 'Twee leeuwinnen van de Rode Manen sluiten zich bij je aan'); goal('rival'); }
     else rv.st = 'home';
   } else if (D.kind === 'tribe') tribeDuelEnd(win, D);
+  else if (G.hooks.duelEnd) G.hooks.duelEnd(win, D);
+  if (win && D.kind !== 'practice' && D.kind !== 'nemesis' && D.kind !== 'prince') emit('duelwon');
 }
 function tryRoar(I, dpl) {
   if (I.roared || dpl > 38) return false; I.roared = true;
   const near = P.lions.filter(l => dist(l, G.player) < 40).length;
-  if (R() < 0.2 + P.band * 0.004 + near * 0.12) { I.st = 'flee'; P.band = Math.min(100, P.band + 4); emit('won', 'Je brul jaagt de indringer weg'); goal('intruder'); }
+  if (R() < 0.2 + P.band * 0.004 + near * 0.12 + (G.mod.roar - 1) * 0.4) { I.st = 'flee'; P.band = Math.min(100, P.band + 4); emit('won', 'Je brul jaagt de indringer weg'); goal('intruder'); }
   else { emit('info', 'De indringer laat zich niet wegbrullen'); I.st = 'face'; I.t = 3; }
   return true;
 }
@@ -115,7 +117,7 @@ export function updateRealm(dt, inp) {
     if (RL.intrT <= 0) for (let n = 0; n < 30; n++) {
       const a = R() * TAU, x = P.den.x + Math.cos(a) * 190, z = P.den.z + Math.sin(a) * 190;
       if (!passable(x, z, 2) || W.heightAt(x, z) < 0.8 || Math.hypot(x - p.x, z - p.z) < 70) continue;
-      e.x = x; e.z = z; e.h = a + Math.PI; e.speed = 0; I.st = 'come'; I.roared = false; I.t = 0; RL.intrT = 300 + R() * 200;
+      e.x = x; e.z = z; e.h = a + Math.PI; e.speed = 0; I.st = 'come'; I.roared = false; I.t = 0; RL.intrT = (300 + R() * 200) * (G.flags.intrSlow ? 1.8 : 1);
       emit('intruder', 'Een zwervende leeuw nadert je hol'); break;
     }
   }
@@ -125,7 +127,7 @@ export function updateRealm(dt, inp) {
       e.look = 0; e.mode = 'move'; const dd = go(e, P.den.x, P.den.z, 2.6, dt, 3);
       if (inp.roarPressed && on) tryRoar(I, dpl);
       if (I.st === 'come' && dpl < 18 && P.lost <= 0 && on) { I.st = 'face'; I.t = 7; }
-      else if (dd < 14 && denCount('wachter') > 0 && dpl > 30) { I.st = 'flee'; denLog('intr'); P.band = Math.min(100, P.band + 2); emit('won', 'Je wachters hebben een indringer bij het hol verjaagd'); }
+      else if (dd < 14 && (denCount('wachter') > 0 || G.flags.defend) && dpl > 30) { I.st = 'flee'; denLog('intr'); P.band = Math.min(100, P.band + 2); emit('won', 'Je wachters hebben een indringer bij het hol verjaagd'); }
       else if (dd < 10) { P.food = Math.max(0, P.food - 25); P.band = Math.max(0, P.band - 12); I.st = 'flee'; emit('raid', 'De indringer verstoort je troep: band en voedsel dalen'); }
     } else if (I.st === 'face') {
       e.speed = lerp(e.speed, 0, Math.min(1, dt * 6)); e.mode = 'alert'; e.look = lookAt(e, p); I.t -= dt;

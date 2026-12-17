@@ -87,7 +87,7 @@ export function vilLeapHit(p, fx, fz) {
   for (const m of V.men) if (m.st !== 'flee' && Math.hypot(m.x - fx, m.z - fz) < 1.5) { m.st = 'flee'; m.wind = 0; G.shake = 0.35; p.lock = 0.3; V.anger = Math.min(100, V.anger + 30); emit('manhit', 'De speerdrager vlucht naar het dorp'); return true; }
   return false;
 }
-export function vilKill(e) { if (e.kind !== 'koe') return; V.anger = Math.min(100, V.anger + 40); emit('info', 'Het dorp is woedend om het gedode vee'); if (!V.hunt && V.huntDelay <= 0) V.huntDelay = 18; goal('cow'); }
+export function vilKill(e) { if (!SPECIES[e.kind] || !SPECIES[e.kind].dom) return; V.anger = Math.min(100, V.anger + (e.kind === 'koe' ? 40 : 28)); emit('info', 'Het dorp is woedend om het gedode vee'); if (!V.hunt && V.huntDelay <= 0) V.huntDelay = 18; goal('cow'); }
 function throwSpear(m, p) {
   const s = V.spears.find(o => !o.on); if (!s) return; const d = dist(m, p), lead = 0.55;
   s.on = true; s.t = 0; s.T = clamp(d / 24, 0.35, 0.8); s.x0 = m.x; s.z0 = m.z; s.y0 = m.y + 1.7; s.x1 = p.x + p.vx * s.T * lead; s.z1 = p.z + p.vz * s.T * lead; s.y1 = W.groundY(s.x1, s.z1) + 0.3; s.m.visible = true; s.hit = false; emit('leap');
@@ -103,7 +103,7 @@ export function updateVillage(dt, inp, tscale) {
   const tg = day ? V.pasture : V.kraal; herd.tx = tg.x; herd.tz = tg.z; herd.timer = 1e9;
   if (G.day !== V.day) { V.day = G.day; V.anger = Math.max(0, V.anger - 8); }
   // wraakjacht
-  if (V.huntDelay > 0 && !V.hunt) { V.huntDelay -= dt; if (V.huntDelay <= 0 && V.anger >= 35 && !G.dead) { V.hunt = { t: 150, far: 0 }; const n = V.anger >= 75 ? 3 : 2; V.men.forEach((m, i) => { if (i >= 3 - n && m.st !== 'flee') m.st = 'hunt'; }); emit('hunt', 'Speerdragers uit het dorp komen op je af'); } }
+  if (V.huntDelay > 0 && !V.hunt) { V.huntDelay -= dt; if (V.huntDelay <= 0 && V.anger >= 35 && !G.dead) { V.hunt = { t: 150, far: 0 }; const n = Math.max(1, (V.anger >= 75 ? 3 : 2) - (G.flags.awe ? 1 : 0) - (G.flags.vilWealth < 25 ? 1 : 0)); V.men.forEach((m, i) => { if (i >= 3 - n && m.st !== 'flee') m.st = 'hunt'; }); emit('hunt', 'Speerdragers uit het dorp komen op je af'); } }
   if (V.hunt) {
     const H = V.hunt, hunters = V.men.filter(m => m.st === 'hunt'); H.t -= dt; const nd = Math.min(...hunters.map(m => dist(m, p)), 1e9); H.far = nd > 110 && H.t < 105 ? H.far + dt : 0;
     if (H.t <= 0 || H.far > 10 || !hunters.length || G.dead) { V.hunt = null; for (const m of hunters) m.st = 'return'; if (!G.dead) { V.anger = Math.max(0, V.anger - 45); emit('escaped', 'De speerdragers geven de jacht op'); goal('survive'); } }
@@ -117,7 +117,8 @@ export function updateVillage(dt, inp, tscale) {
       if (m.wind <= 0) { throwSpear(m, p); m.cd = 2.6; }
     } else if (threat) {
       if (m.st !== 'hunt' && dp < 26 && m.cd <= 0 && !m.warned && V.warnT <= 0) { m.warned = true; V.warnT = 40; emit('info', m.st === 'herd' ? 'De herder heeft je gezien' : 'De dorpelingen hebben je gezien'); if (m.st === 'herd') for (const q of herd.members) { q.alert = 1; } }
-      if (dp < 15 && m.cd <= 0) m.wind = 0.85;
+      if (m.st !== 'hunt' && G.flags.vilFear > 60 && dp < 22) { m.st = 'flee'; if (V.warnT <= 0) { V.warnT = 30; emit('info', 'De dorpelingen vluchten voor je: ze zijn bang geworden'); } }
+      else if (dp < 15 && m.cd <= 0) m.wind = 0.85;
       else if (m.st === 'hunt' && dp > 11) steer(m, Math.atan2(p.z - m.z, p.x - m.x), V.hunt && V.hunt.t > 125 ? 5.4 : 4.1, dt, 5);
       else { m.speed = lerp(m.speed, 0, Math.min(1, dt * 6)); m.h += angDiff(m.h, Math.atan2(p.z - m.z, p.x - m.x)) * Math.min(1, dt * 5); }
     } else if (m.st === 'herd') {

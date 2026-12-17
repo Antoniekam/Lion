@@ -41,8 +41,8 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
 #heat{position:static;padding:7px 14px;font-size:13px;display:none}
 #mini{right:20px;top:116px;padding:7px;width:190px;height:190px}
 #mini canvas{position:absolute;left:7px;top:7px;width:176px;height:176px;border-radius:6px}
-#stats{left:20px;bottom:20px;padding:12px 14px;width:270px}
-.bar{display:grid;grid-template-columns:92px 1fr;align-items:center;gap:8px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;margin:6px 0}
+#stats{left:20px;bottom:20px;padding:10px 14px;width:290px}
+.bar{display:grid;grid-template-columns:92px 1fr;align-items:center;gap:8px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;margin:5px 0}
 .bar i{display:block;height:9px;border-radius:5px;background:rgba(255,255,255,.12);overflow:hidden}
 .bar b{display:block;height:100%;width:50%;border-radius:5px;transition:width .2s}
 .bar.low span{color:#ff9d7a}
@@ -89,6 +89,20 @@ button.go:hover{filter:brightness(1.08)}
 #den .dj{display:grid;grid-template-columns:12px 1fr 110px 190px;gap:10px;align-items:center;background:rgba(240,200,110,.06);border-radius:8px;padding:7px 10px;margin-bottom:6px}#den .dj u{width:10px;height:10px;border-radius:50%;display:block}
 #den .dn b{font:700 15px Georgia,serif;display:block}#den small{color:#a8916a;font-size:11px;display:block}#den .dc{display:flex;gap:8px;align-items:center;justify-content:center;text-align:center}#den .dc b{font:700 16px Georgia,serif;min-width:16px}#den .dc button{padding:2px 9px}#den .dc small{margin-left:4px}
 #den .dl{color:#d8c59b;font-size:12px}#den .drp{margin-top:12px;border-top:1px solid rgba(240,200,110,.25);padding-top:10px}#den .drp p{margin:4px 0 0;color:#d8c59b}
+#den .tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px;border-bottom:1px solid rgba(240,200,110,.25);padding-bottom:10px}#den .tabs button{padding:5px 11px}
+#den h4,#help h4{margin:12px 0 4px;font:700 13px/1.2 inherit;letter-spacing:.1em;text-transform:uppercase;color:#f0c76a}#den p,#help p{margin:3px 0;color:#d8c59b;line-height:1.45}#den .dim{opacity:.5}#den .hot{color:#ff9d7a}#den em{font-style:normal;color:#a8916a}
+#den .kv{margin-bottom:12px;font-size:14px}#den .kv b{font:700 16px Georgia,serif;color:#f3e2b8}#den .two,#help .two{display:grid;grid-template-columns:1fr 1fr;gap:4px 26px}#den .scroll{max-height:210px;overflow:auto;padding-right:6px}#den .dg1{display:grid;gap:7px;margin:6px 0}
+#den .sg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px;align-items:stretch}#den .sg span{grid-column:1/-1;font-weight:700;color:#f0c76a;font-size:12px;letter-spacing:.1em;text-transform:uppercase}#den .skb{text-align:left;padding:6px 10px}#den .skb b{display:block}#den .skb small{color:inherit;opacity:.75}#den button:disabled{opacity:.45;cursor:default}#den button.on:disabled{opacity:1}
+#den .card,#den .pl{background:rgba(240,200,110,.06);border-radius:8px;padding:8px 11px;margin-bottom:7px}#den .bt{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:6px 0 2px}#den .bt button{padding:3px 9px;font-size:12px}#den .pl{display:grid;grid-template-columns:150px 1fr;gap:2px 12px;align-items:center}#den .pl .bt{margin:0}#den .pl small{grid-column:2}
+#den .g7{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;margin:6px 0;max-width:330px}#den .g7 i{font-style:normal;text-align:center;font-size:11px;line-height:38px;height:38px;border-radius:4px;color:#f4ead8}
+#help,#bigmap{display:none;position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:21;background:rgba(30,21,9,.96);border-color:#f0c76a;padding:18px 22px;font-size:13px}#help{width:min(980px,calc(100vw - 40px));max-height:calc(100vh - 40px);overflow:auto}
+#help .dh,#bigmap .dh{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px}#help .dh b,#bigmap .dh b{font:700 21px Georgia,serif;color:#f0c76a}#help .dh span,#bigmap .dh span{color:#a8916a;font-size:12px}
+#help .hk{line-height:2;margin-bottom:6px}#help .hk span{white-space:nowrap;margin-right:12px;display:inline-block}#help kbd{min-width:0;padding:0 6px;margin-right:5px;font-size:11px}
+#bigmap canvas{display:block;width:min(640px,calc(100vh - 150px));height:min(640px,calc(100vh - 150px));border-radius:6px}#bigmap small{display:block;color:#a8916a;margin-top:8px;max-width:640px}
+#tip{position:absolute;left:50%;top:86px;transform:translateX(-50%);padding:9px 16px;font-size:14px;max-width:560px;text-align:center;display:none;border-color:rgba(232,194,122,.7)}
+#who{font-size:11px;letter-spacing:.04em;color:var(--gold);margin-bottom:6px;line-height:1.35}
+#dayH{display:none;margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}#dayH h2{margin-bottom:3px;font-size:12px;letter-spacing:.16em}#goals #dayL li{font-size:13px;padding-top:2px;padding-bottom:2px}
+#b-fat b{background:linear-gradient(90deg,#8a6a3a,#c9a36a)}
 #pause{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);font:400 34px Georgia,serif;letter-spacing:.2em;display:none;text-shadow:0 2px 14px #000}
 </style>
 </head>
@@ -96,13 +110,16 @@ button.go:hover{filter:brightness(1.08)}
 <canvas id="c"></canvas>
 <div id="hud" class="hide">
   <div id="hurt"></div>
-  <div id="goals" class="panel"><h2 id="chapN">Hoofdstuk 1</h2><h1 id="chapT">Zwerver</h1><ul id="goalL"></ul><div id="info"></div></div>
+  <div id="goals" class="panel"><h2 id="chapN">Hoofdstuk 1</h2><h1 id="chapT">Zwerver</h1><ul id="goalL"></ul><div id="dayH"><h2>Vandaag</h2><ul id="dayL"></ul></div><div id="info"></div></div>
+  <div id="tip" class="panel"></div>
   <div id="clock" class="panel"><div><div class="d" id="dayN">Dag 1</div><div class="t" id="time">06:30</div></div><div id="wind"><svg viewBox="-23 -23 46 46"><g id="windA"><path d="M0 -15 L6 2 L1.6 0 L1.6 15 L-1.6 15 L-1.6 0 L-6 2 Z" fill="#e8c27a"/></g></svg><span>Wind</span></div></div>
   <div id="stats" class="panel">
+    <div id="who"></div>
     <div class="bar" id="b-hp"><span>Gezondheid</span><i><b></b></i></div>
     <div class="bar" id="b-food"><span>Voedsel</span><i><b></b></i></div>
     <div class="bar" id="b-water"><span>Water</span><i><b></b></i></div>
     <div class="bar" id="b-en"><span>Energie</span><i><b></b></i></div>
+    <div class="bar" id="b-fat"><span>Reserve</span><i><b></b></i></div>
   </div>
   <div id="mini" class="panel"><canvas id="miniB" width="176" height="176"></canvas><canvas id="miniO" width="352" height="352"></canvas></div>
   <div id="center">
@@ -110,7 +127,7 @@ button.go:hover{filter:brightness(1.08)}
     <div id="hint" class="panel"></div>
     <div id="stance" class="panel"><span id="stanceTxt">Lopen</span><div id="eye"><b></b></div><span id="stealthTxt">Onopgemerkt</span></div>
   </div>
-  <div id="keys" class="panel"><span><kbd>pijltjes</kbd>lopen</span><span><kbd>Shift</kbd>sprint</span><span><kbd>C</kbd>sluipen</span><span><kbd>Spatie</kbd>sprong</span><span><kbd>E</kbd>of<kbd style="margin-left:4px">Enter</kbd>eten, drinken</span><span><kbd>Z</kbd>rusten</span><span><kbd>R</kbd>brul</span><span><kbd>F</kbd>troep</span><span><kbd>T</kbd>gebied markeren</span><span><kbd>H</kbd>hol</span><span><kbd>A</kbd><kbd>D</kbd>camera draaien</span><span><kbd>W</kbd><kbd>S</kbd>zoom</span></div>
+  <div id="keys" class="panel"><span><kbd>pijltjes</kbd>lopen</span><span><kbd>Shift</kbd>sprint</span><span><kbd>C</kbd>sluipen</span><span><kbd>Spatie</kbd>sprong</span><span><kbd>E</kbd>of<kbd style="margin-left:4px">Enter</kbd>eten, drinken</span><span><kbd>Z</kbd>rusten</span><span><kbd>R</kbd>brul</span><span><kbd>F</kbd>troep</span><span><kbd>T</kbd>markeren</span><span><kbd>H</kbd>hol</span><span><kbd>Y</kbd>kaart</span><span><kbd>A</kbd><kbd>D</kbd>camera</span><span><kbd>W</kbd><kbd>S</kbd>zoom</span><span><kbd>I</kbd>hulp en alle toetsen</span></div>
   <div id="duel" class="panel"><div class="row" id="dp"><span>Jij</span><i><b></b></i></div><div class="row" id="dk"><span>Koning</span><i><b></b></i></div></div>
   <div id="ptrs"></div>
   <div id="banner"><div class="b"></div><div class="a"></div></div>
@@ -118,6 +135,8 @@ button.go:hover{filter:brightness(1.08)}
 </div>
 <div id="pause">PAUZE</div>
 <div id="den" class="panel"></div>
+<div id="help" class="panel"></div>
+<div id="bigmap" class="panel"><div class="dh"><b>Kaart van de savanne</b><span>Y of Esc = sluiten</span></div><canvas id="bigC" width="640" height="640"></canvas><small>Goud = jouw rijk · rood = Rode Manen · blauw of grijs = andere troepen · groen = bondgenoot · stippen = kuddes die je ruikt · ruit = olifant, neushoorn of nijlpaard · kruis = karkas</small></div>
 <div id="title"><h1>LION</h1><p class="s">Be a lion, become a king</p><button class="go" id="cont" style="display:none;margin-bottom:14px">Verder spelen</button><button class="go" id="start">Begin je leven</button>
   <div class="q">Beeldkwaliteit: <a data-q="low">laag</a><a data-q="med">middel</a><a data-q="high">hoog</a></div>
   <div class="cr">Leeuwmodel: “Lion Animated” van Zee (sketchfab.com/zamanozitech), licentie CC BY 4.0, aangepast (kleur, manen)</div>

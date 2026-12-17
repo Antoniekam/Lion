@@ -93,7 +93,7 @@ export function heroEvent(e) {
   const t = e.type, st = H.stats;
   if (t === 'goal') addXp(6);
   else if (t === 'chapterStart') { if (e.n > 1) { addXp(25); addFame(5); } logAdd('Hoofdstuk ' + e.n + ': ' + e.text); }
-  else if (t === 'crown') { addXp(30); addFame(15); ach('king'); H.kingDay = G.day; logAdd(H.name + ' verslaat de koning en neemt de troep over'); st.duels++; }
+  else if (t === 'crown') { addXp(30); addFame(15); ach('king'); if (G.dk === 'zwaar') ach('zwaar'); H.kingDay = G.day; logAdd(H.name + ' verslaat de koning en neemt de troep over'); st.duels++; }
   else if (t === 'won') { addXp(10); addFame(3); }
   else if (t === 'claim') { addXp(5); H.dc.mark = 1; }
   else if (t === 'conquer' || t === 'conquer2') { addXp(30); addFame(20); ach('conquer'); st.duels++; logAdd(t === 'conquer' ? 'De Rode Manen verslagen' : 'De ' + e.name + ' onderworpen'); }

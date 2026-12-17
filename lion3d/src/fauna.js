@@ -135,11 +135,11 @@ function updateBrute(b, dt, inp) {
   if (b.st === 'roam') {
     b.t -= dt;
     if (inWater) { b.tx = b.home.x + b.wx; b.tz = b.home.z + b.wz; }
-    else if (b.t <= 0) { b.t = 25 + R() * 50; const a = R() * TAU, r = (hippo ? b.home.r + 15 : 20) + R() * 60; const x = b.home.x + Math.cos(a) * r, z = b.home.z + Math.sin(a) * r; if (W.heightAt(x, z) > 0.9 && Math.abs(x) < W.HALF - 120 && Math.abs(z) < W.HALF - 120) { b.tx = x; b.tz = z; } }
+    else if (b.t <= 0) { b.t = 25 + R() * 50; const a = R() * TAU, r = (hippo ? b.home.r + 15 : 20) + R() * 60; const x = b.home.x + Math.cos(a) * r, z = b.home.z + Math.sin(a) * r; if (W.heightAt(x, z) > 0.9 && Math.abs(x) < W.HALF - 120 && Math.abs(z) < W.HALF - 120 && !(G.home && Math.hypot(x - G.home.x, z - G.home.z) < 110)) { b.tx = x; b.tz = z; } }
     const d = Math.hypot(b.tx - b.x, b.tz - b.z);
     if (d > 2) { steer(b, Math.atan2(b.tz - b.z, b.tx - b.x), b.S.walk, dt, 2); b.mode = 'move'; } else { b.speed = lerp(b.speed, 0, Math.min(1, dt * 4)); b.mode = inWater || b.kind === 'olifant' ? 'idle' : 'graze'; }
     const wr = B.warn * (p.stalk ? 0.6 : 1);
-    if (dp < wr && !G.dead && G.started && b.cd <= 0) { b.st = 'warn'; b.t = 3.2; if (!(G.flags.bruteT > 0)) { G.flags.bruteT = 12; emit('brute', B.txt, { kind: b.kind }); } }
+    if (dp < wr && !G.dead && G.started && b.cd <= 0) { b.st = 'warn'; b.t = 3.2; if (!(G.flags.bruteT > 0) && !(b.toldT > G.clock)) { G.flags.bruteT = 12; b.toldT = G.clock + 90; emit('brute', B.txt, { kind: b.kind }); } }
   } else if (b.st === 'warn') {
     b.speed = lerp(b.speed, 0, Math.min(1, dt * 6)); b.mode = 'alert'; b.h += angDiff(b.h, Math.atan2(p.z - b.z, p.x - b.x)) * Math.min(1, dt * 3); b.t -= dt;
     G.marks.push({ x: b.x, y: b.y + b.S.sh + 1.2, z: b.z, text: '!', hot: true });
@@ -149,7 +149,7 @@ function updateBrute(b, dt, inp) {
     const th = Math.atan2(p.z - b.z, p.x - b.x); b.h += clamp(angDiff(b.h, th), -1.5 * dt, 1.5 * dt);
     b.speed = lerp(b.speed, B.sp * (b.rage ? 1.12 : 1), Math.min(1, dt * 2.2)); b.x += Math.cos(b.h) * b.speed * dt; b.z += Math.sin(b.h) * b.speed * dt;
     G.marks.push({ x: b.x, y: b.y + b.S.sh + 1.2, z: b.z, text: '!', hot: true });
-    if (dp < 1.6 + b.S.chestW * 2 && !p.leap && !G.dead) { hurt(B.dmg, 'een ' + b.S.name.toLowerCase(), Math.cos(b.h) * 14, Math.sin(b.h) * 14); emit('trample', 'Omvergelopen door de ' + b.S.name.toLowerCase(), { kind: b.kind }); b.st = 'cool'; b.t = 7; }
+    if (dp < 1.6 + b.S.chestW * 2 && !p.leap && !G.dead) { hurt(B.dmg, 'een ' + b.S.name.toLowerCase(), Math.cos(b.h) * 14, Math.sin(b.h) * 14); emit('trample', 'Omvergelopen door ' + (b.kind === 'nijlpaard' ? 'het ' : 'de ') + b.S.name.toLowerCase(), { kind: b.kind }); b.st = 'cool'; b.t = 7; }
     else if (b.t <= 0 || dp > 60) { if (b.rage > 1 && dp < 45) { b.rage--; b.t = 4; } else { b.st = 'cool'; b.t = 6; b.rage = 0; } }
   } else {
     b.t -= dt; const d = go(b, b.home.x, b.home.z, b.S.walk * 1.6, dt, 2); b.mode = 'move'; if (b.t <= 0 || d < 8) { b.st = 'roam'; b.cd = 5; b.t = 0; }
@@ -162,7 +162,7 @@ function updateCroc(c, dt) {
   const p = G.player, dp = dist(c, p), pw = p.inWater || W.heightAt(p.x, p.z) < 0.15; c.cd -= dt; c.mode = 'idle';
   if (c.wind > 0) {
     c.wind -= dt; c.h += angDiff(c.h, Math.atan2(p.z - c.z, p.x - c.x)) * Math.min(1, dt * 8); G.marks.push({ x: c.x, y: 1.4, z: c.z, text: '!', hot: true });
-    if (c.wind <= 0) { c.cd = 3.5; c.x += Math.cos(c.h) * 1.6; c.z += Math.sin(c.h) * 1.6; if (dist(c, p) < 2.9 && !p.leap && !G.dead) { hurt(26, 'een krokodil', -Math.cos(c.h) * 3, -Math.sin(c.h) * 3); emit('trample', 'Een krokodil bijt toe', { kind: 'krokodil' }); } }
+    if (c.wind <= 0) { c.cd = 7; c.x += Math.cos(c.h) * 1.6; c.z += Math.sin(c.h) * 1.6; if (dist(c, p) < 2.9 && !p.leap && !G.dead) { hurt(22, 'een krokodil', -Math.cos(c.h) * 3, -Math.sin(c.h) * 3); emit('trample', 'Een krokodil bijt toe', { kind: 'krokodil' }); } }
   } else if (dp < 22 && pw && !G.dead) {
     if (!c.told) { c.told = true; emit('brute', 'Krokodil in het water: steek ergens anders over', { kind: 'krokodil' }); }
     const th = Math.atan2(p.z - c.z, p.x - c.x); c.h += angDiff(c.h, th) * Math.min(1, dt * 3);

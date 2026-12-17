@@ -23,7 +23,7 @@ export function initGame(scene) {
   scene.add(A.root);
   G.player = { A, x: W.spawn.x, z: W.spawn.z, y: 0, h: 0.6, vx: 0, vz: 0, speed: 0, mode: 'idle', stalk: false, stamina: 100, hunger: 58, thirst: 52, health: 100, cd: 0, leap: null, lock: 0, act: null, tired: false, inWater: false, kills: 0 };
   // kuddes
-  const plan = [['zebra', 4, 6, 9], ['gnoe', 4, 7, 12], ['gazelle', 5, 6, 10], ['impala', 3, 6, 9], ['zwijn', 3, 3, 4], ['buffel', 2, 5, 7], ['giraf', 2, 3, 4], ['baviaan', 2, 5, 7]];
+  const plan = [['zebra', 4, 6, 9], ['gnoe', 4, 7, 12], ['gazelle', 5, 6, 10], ['impala', 3, 6, 9], ['zwijn', 3, 3, 4], ['buffel', 2, 5, 7], ['giraf', 2, 3, 4], ['baviaan', 2, 5, 7], ['struis', 2, 3, 5], ['stekel', 2, 1, 2]];
   for (const [kind, n, lo, hi] of plan) for (let i = 0; i < n; i++) {
     let x, z, g = 0;
     do { x = (R() - 0.5) * (W.SIZE - 300); z = (R() - 0.5) * (W.SIZE - 300); } while (g++ < 200 && (W.heightAt(x, z) < 1 || W.rockAt(x, z) > 0.1 || Math.hypot(x - W.spawn.x, z - W.spawn.z) < (g < 100 ? 90 : 60) || G.herds.some(o => Math.hypot(o.x - x, o.z - z) < (g < 120 ? 100 : 60))));
@@ -43,8 +43,11 @@ export function mkPrey(kind, herd, x, z) {
 export function addHerd(kind, cnt, x, z, o) {
   const herd = { kind, x, z, tx: x, tz: z, timer: 20 + R() * 40, members: [], flee: 0, max: cnt, ...o };
   for (let j = 0; j < cnt; j++) { const a = R() * TAU, d = Math.sqrt(R()) * (4 + Math.sqrt(cnt) * 2.6); mkPrey(kind, herd, x + Math.cos(a) * d, z + Math.sin(a) * d); }
+  if (cnt >= 5 && !herd.dom) mkWeak(herd);
   G.herds.push(herd); return herd;
 }
+// in een kudde loopt soms een zwak of jong dier: trager en makkelijker te vangen
+export function mkWeak(herd) { const c = herd.members.filter(m => m.state !== 'down' && !m.weak); if (!c.length || herd.members.some(m => m.weak && m.state !== 'down')) return; const q = c[(R() * c.length) | 0]; q.weak = true; q.A.root.scale.multiplyScalar(0.86); }
 export function goal(id) { const g = G.goals.find(o => o.id === id); if (g && !g.done) { g.done = true; emit('goal', g.text); if (G.goals.every(o => o.done) && !G.chapterDone) { G.chapterDone = true; emit('chapter', 'Hoofdstuk ' + G.chapter + ' voltooid'); } } }
 
 export function place(e, dy = 0) {
@@ -136,8 +139,8 @@ function updatePlayer(dt, inp) {
   if (p.tired && p.stamina > 28) p.tired = false;
   // honger, dorst, gezondheid
   const rest = p.act === 'rest';
-  p.hunger = Math.max(0, p.hunger - dt * (rest ? 0.3 : 0.095) * (sprinting ? 2 : 1));
-  p.thirst = Math.max(0, p.thirst - dt * (rest ? 0.4 : 0.13) * (1 + G.heat * (G.shade ? 0.3 : 1.1)) * (SE.dry ? (SE.severe ? 1.6 : 1.25) : 1) * (1 - 0.5 * SE.rain));
+  p.hunger = Math.max(0, p.hunger - dt * (rest ? 0.3 : 0.095) * (sprinting ? 2 : 1) * G.diff.drain);
+  p.thirst = Math.max(0, p.thirst - dt * G.diff.drain * (rest ? 0.4 : 0.13) * (1 + G.heat * (G.shade ? 0.3 : 1.1)) * (SE.dry ? (SE.severe ? 1.6 : 1.25) : 1) * (1 - 0.5 * SE.rain));
   if (p.drag) { const c = p.drag; c.x = p.x - Math.cos(p.h) * 1.5; c.z = p.z - Math.sin(p.h) * 1.5; c.h = p.h + 1.2; }
   if (p.act === 'drink') { p.thirst = Math.min(100, p.thirst + 17 * dt); if (p.thirst >= 99.5) { p.act = null; } if (p.thirst > 70) goal('drink'); if (!nearWater) p.act = null; }
   if (p.act === 'eat') {
@@ -147,7 +150,7 @@ function updatePlayer(dt, inp) {
   if (p.hunger <= 0 || p.thirst <= 0) { p.health -= dt * (p.hunger <= 0 && p.thirst <= 0 ? 1.6 : 0.8); }
   else if (p.hunger > 35 && p.thirst > 35) p.health = Math.min(100, p.health + dt * (rest ? 1.6 : 0.35) * G.mod.heal);
   if (G.dead) p.health = 0;
-  if (p.health <= 0 && !G.dead && G.hooks.succeed && G.hooks.succeed()) { }
+  if (p.health <= 0 && !G.dead && G.hooks.succeed && G.hooks.succeed(false)) { }
   else if (p.health <= 0 && !G.dead) { G.dead = true; p.health = 0; emit('dead', G.deathBy ? G.deathBy : p.thirst <= 0 ? 'Je leeuw is bezweken aan de dorst' : 'Je leeuw is verhongerd'); }
   // houding
   const mode = G.dead ? 'dead' : p.act === 'rest' ? 'rest' : p.act === 'eat' ? 'eat' : p.act === 'drink' ? 'drink' : p.stalk ? 'stalk' : 'move';
@@ -159,7 +162,7 @@ function updatePlayer(dt, inp) {
 
 function strike(p, q) {
   const S = q.S, M = G.mod, help = G.hooks.helpers ? G.hooks.helpers(q) : 0;
-  let base = S.strike ?? 0.8;
+  let base = (S.strike ?? 0.8) + (q.weak ? 0.2 : 0);
   if (S.need) base *= help >= S.need ? 1 : 0.2 + 0.22 * help; else base += Math.min(help, 2) * 0.03;
   const amb = q.state !== 'flee' || (p.leap && p.leap.st0 !== 'flee');
   const ambush = amb ? 0.2 : 0;
@@ -169,6 +172,7 @@ function strike(p, q) {
     const dx = p.x - q.x, dz = p.z - q.z, d = Math.hypot(dx, dz) || 1;
     takeDown(q); G.slow = 0.55; G.shake = 0.5; p.lock = 1.1; p.vx = p.vz = 0; p.kills++; G.kills++;
     emit('kill', S.name + ' gevangen', { kind: q.kind, x: q.x, z: q.z, q, ambush: amb, cover: W.coverAt(p.x, p.z), night: G.night, help, upwind: (-dx * G.wind.x - dz * G.wind.z) / d < 0, leapD: p.leap ? p.leap.d0 : 0 }); goal('kill');
+    if (S.prick) { p.health -= S.prick; emit('info', 'De stekels prikken in je bek: dat kost gezondheid'); }
   } else {
     q.alert = 1; q.state = 'flee'; q.delay = 0; q.speed = Math.max(q.speed, S.run * 0.7);
     p.lock = 0.45; G.shake = 0.25;
@@ -179,7 +183,7 @@ function strike(p, q) {
   }
 }
 export function takeDown(q) {
-  q.state = 'down'; q.speed = 0; q.meat = q.S.meat || 80; q.timer = 0; q.hide = 0; q.A.root.visible = q.vis;
+  q.state = 'down'; q.speed = 0; q.meat = (q.S.meat || 80) * (q.weak ? 0.8 : 1); q.timer = 0; q.hide = 0; q.A.root.visible = q.vis;
   const k = q.herd.members.indexOf(q); if (k >= 0) q.herd.members.splice(k, 1); G.carcasses.push(q); panic(q.herd, 1);
 }
 export function panic(herd, lvl) {
@@ -250,14 +254,14 @@ function updatePrey(q, dt, cam) {
     if (q.delay > 0) { q.delay -= dt; mode = 'alert'; q.look = clamp(angDiff(q.h, Math.atan2(dz, dx)), -1.1, 1.1); }
     else {
       q.look = 0; q.zig += dt; q.fleeT = (q.fleeT || 0) + dt;
-      if ((q.S.burrow || q.S.climb) && q.fleeT > 5 && d > 26) { q.hide = 45 + R() * 30; q.A.root.visible = false; q.speed = 0; if (d < 60) emit('info', q.S.burrow ? 'Het wrattenzwijn verdwijnt in zijn hol' : 'De baviaan vlucht een boom in'); return; }
+      if ((q.S.burrow || q.S.climb) && q.fleeT > 5 && d > 26) { q.hide = 45 + R() * 30; q.A.root.visible = false; q.speed = 0; if (d < 60 && !(G.flags.hideT > G.clock)) { G.flags.hideT = G.clock + 90; emit('info', q.S.burrow ? 'Het wrattenzwijn verdwijnt in zijn hol' : 'De baviaan vlucht een boom in'); } return; }
       let th = Math.atan2(-dz, -dx);
       if (d > 60) th = Math.atan2(q.z - q.herd.z + Math.sin(th) * 30, q.x - q.herd.x + Math.cos(th) * 30) * 0 + th;
       if (q.kind === 'gazelle' || q.kind === 'impala') th += Math.sin(q.zig * 2.6) * 0.5; else th += Math.sin(q.zig * 1.1 + q.ox) * 0.18;
       // bij elkaar blijven
       const hx = q.herd.x - q.x, hz = q.herd.z - q.z, hdist = Math.hypot(hx, hz);
       if (hdist > 14 && d > 22) th += angDiff(th, Math.atan2(hz, hx)) * 0.3;
-      steer(q, th, q.S.run * (d < 40 ? 1 : 0.8), dt, 4.5);
+      steer(q, th, q.S.run * (d < 40 ? 1 : 0.8) * (q.weak ? 0.84 : 1), dt, 4.5);
       if (d > 95 && q.herd.flee <= 0) { q.state = 'graze'; q.alert = 0.3; q.timer = 3 + R() * 4; q.ox = q.x - q.herd.x; q.oz = q.z - q.herd.z; const l = Math.hypot(q.ox, q.oz); if (l > 16) { q.ox *= 16 / l; q.oz *= 16 / l; } }
       mode = 'move';
     }
@@ -289,9 +293,12 @@ function updatePrey(q, dt, cam) {
   if (vis) { place(q); animate(q.A, dt, { speed: q.speed, mode, lookYaw: q.look }); }
 }
 
+export const DIFF = { makkelijk: { drain: 0.9, dmg: 0.8, alert: 0.95, foe: 0.9 }, normaal: { drain: 1.15, dmg: 1.15, alert: 1.07, foe: 1.15 }, zwaar: { drain: 1.4, dmg: 1.5, alert: 1.18, foe: 1.4 } };
+export function setDiff(k) { if (!DIFF[k]) k = 'normaal'; G.dk = k; G.diff = DIFF[k]; try { localStorage.setItem('lion3d-diff', k); } catch (e) { } }
+{ let k = 'normaal'; try { k = new URLSearchParams(location.search).get('d') || localStorage.getItem('lion3d-diff') || 'normaal'; } catch (e) { } G.dk = DIFF[k] ? k : 'normaal'; G.diff = DIFF[G.dk]; }
 export function update(dt, inp, cam) {
   if (!G.started) { animate(G.player.A, dt, { speed: 0, mode: 'idle' }); place(G.player); }
-  const p = G.player;
+  const p = G.player; G.clock = (G.clock || 0) + dt;
   const rest = p.act === 'rest' && !G.dead;
   const tscale = rest ? 7 : 1; G.tscale = tscale;
   G.time += (dt * tscale * 24) / DAYLEN;
@@ -300,7 +307,7 @@ export function update(dt, inp, cam) {
   G.night = e < -0.05; if (was && !G.night && G.started) {
     emit('dawn', 'Dag ' + G.day); if (G.day > 1) goal('night');
     // jongen: kuddes groeien weer aan (niet waar de wildstand is uitgeput)
-    for (const hd of G.herds) if (hd.members.length < hd.max && hd.members.length > 0 && (!G.hooks.regrow || G.hooks.regrow(hd))) mkPrey(hd.kind, hd, hd.x + R() * 4, hd.z + R() * 4);
+    for (const hd of G.herds) if (hd.members.length < hd.max && hd.members.length > 0 && (!G.hooks.regrow || G.hooks.regrow(hd))) { mkPrey(hd.kind, hd, hd.x + R() * 4, hd.z + R() * 4); if (hd.max >= 5 && !hd.dom && R() < 0.4) mkWeak(hd); }
   }
   updateSeason(G, dt, tscale, emit);
   G.heat = smooth((e - 0.8) / 0.18) * (1 - 0.8 * SE.rain);

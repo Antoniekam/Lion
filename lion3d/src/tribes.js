@@ -59,7 +59,7 @@ export function tribeMark(here) {
   if (on() && t.st === 'home') { t.st = 'hunt'; emit('provoke', 'De koning van de ' + t.name + ' komt op je af'); } else emit('info', 'De ' + t.name + ' zijn woedend om je geurvlag');
 }
 function check() {
-  if (TR.list.some(t => t.peace)) goal('peace');
+  if (TR.list.some(t => t.peace || t.down)) goal('peace');
   if (TR.list.every(t => t.peace || t.down)) goal('all');
 }
 export function tribeAct(p, inp) {

@@ -146,14 +146,20 @@ export function updateRealm(dt, inp) {
   if (!on) return;
   // ---------- gebied ----------
   if (RL.last !== here) {
-    if (RL.last && RL.last.own !== here.own && !P.duel) emit('info', here.own === 1 ? 'Je eigen gebied' : here.own === 2 ? 'Gebied van de Rode Manen' : here.own > 2 ? 'Gebied van de ' + tribeOf(here.own).name : 'Niemandsland');
+    G.regLine = here.own === 1 ? 'Je eigen gebied' : here.own === 2 ? 'Gebied van de Rode Manen' : here.own > 2 ? 'Gebied van de ' + tribeOf(here.own).name : 'Niemandsland'; G.regOwn = here.own;
     RL.last = here;
   }
   if (G.day !== RL.day) {
     RL.day = G.day; let lost = 0;
-    for (const r of RL.reg) if (r.own === 1 && r !== RL.home) { r.claim -= Math.max(4, 10 - 3 * denCount('wachter')); if (r.claim <= 0) { r.own = 0; r.claim = 0; lost++; } }
+    // grenzen vervagen: gebieden naast het hol half zo snel, wachters remmen het af
+    let weak = 0; const dec = Math.max(1.5, 8 - 3 * denCount('wachter') - 1.5 * (G.flags.braveGuards || 0));
+    for (const r of RL.reg) if (r.own === 1 && r !== RL.home) { const near = Math.abs(r.i - RL.home.i) <= 1 && Math.abs(r.j - RL.home.j) <= 1; r.claim -= near ? dec / 2 : dec; if (r.claim <= 0) { r.own = 0; r.claim = 0; lost++; } else if (r.claim < 30) weak++; }
     if (lost) emit('info', 'Een grens is vervaagd: je bent een gebied kwijt');
+    else if (weak) emit('info', weak === 1 ? 'Een grens vervaagt: loop erheen of markeer hem opnieuw (T)' : weak + ' grenzen vervagen: loop erheen of markeer ze opnieuw (T)');
   }
+  // aanwezigheid frist een grens vanzelf op; een vervagende grens krijgt een wijzer
+  if (here.own === 1 && here.claim < 100) here.claim = Math.min(100, here.claim + dt * 0.6);
+  { let w = null, wd = 1e9; for (const r of RL.reg) if (r.own === 1 && r.claim < 30 && r !== here) { const d = Math.hypot(r.x - p.x, r.z - p.z); if (d < wd) { wd = d; w = r; } } if (w && !P.duel) G.pointers.push({ x: w.x, z: w.z, label: 'Vervagende grens' }); }
   const free = here.land && here.own === 0, can = free && adjacent(here), far = Math.hypot(p.x - RL.mx, p.z - RL.mz) > 30;
   if (!G.hint && !P.duel && !p.act && RL.markCd <= 0 && ((can && (here.claim === 0 || far)) || (here.own === 1 && here.claim < 60))) G.hint = ['T', here.own === 1 ? 'Grens opnieuw markeren' : 'Gebied markeren'];
   if (inp.markPressed && RL.markCd <= 0 && !P.duel && !p.act && !p.leap && p.lock <= 0) {
@@ -161,7 +167,7 @@ export function updateRealm(dt, inp) {
     else if (here.own === 2) { RL.markCd = 5; p.lock = 0.9; if (rv.st === 'home') { rv.st = 'hunt'; emit('provoke', 'De koning van de Rode Manen komt op je af'); } }
     else if (here.own > 2) tribeMark(here);
     else if (here.own === 1) { RL.markCd = 4; p.lock = 0.9; here.claim = 100; emit('info', 'Grens opnieuw gemarkeerd'); }
-    else if (!can) emit('info', 'Te ver van je rijk: markeer een gebied dat aan je rijk grenst');
+    else if (!can) { RL.markCd = 2; emit('info', 'Te ver van je rijk: markeer een gebied dat aan je rijk grenst'); }
     else if (here.claim > 0 && !far) emit('info', 'Zet de tweede geurvlag een eind verderop');
     else {
       RL.markCd = 4; p.lock = 0.9; here.claim += 50; RL.mx = p.x; RL.mz = p.z; p.vx = p.vz = 0;

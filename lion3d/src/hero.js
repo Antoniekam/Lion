@@ -24,10 +24,12 @@ export const SK = {
   koning: ['Geboren koning', 'De troepband groeit sneller', 'troep'], leider: ['Jachtleider', 'Je leeuwinnen vangen vaker', 'troep'], moeder: ['Vruchtbare troep', 'Nesten komen eerder en welpen groeien sneller', 'troep'], oppas: ['Waakzaam', 'Welpen lopen minder schade op', 'troep'],
 };
 const SKV = { schaduw: [0.8, 0.68], sprinter: [1.08, 1.14], adem: [0.75, 0.6], nekbeet: [0.1, 0.16], greep: [0.14, 0.22], spoor: [1.4, 1.8], vechter: [1.25, 1.45], huid: [0.75, 0.6], herstel: [1.7, 2.4], alfa: [1.6, 2.2], koning: [1.4, 1.8], leider: [0.1, 0.16], moeder: [1.3, 1.6], oppas: [0.6, 0.4] };
+export const FAME_AT = [60, 150, 280, 450, 680];
 export const STARS = ['Gevreesd: zwervers vallen je hol minder vaak lastig', 'Aanzien: andere troepen vertrouwen je meer', 'Aantrekkingskracht: een zwervende leeuwin sluit zich aan', 'Ontzag: het dorp stuurt een speerdrager minder', 'Legende: je bent sterker in jacht en strijd'];
 export const ACH = {
   first: 'Eerste prooi', ten: 'Tien prooien', fifty: 'Vijftig prooien', perfect: 'Jacht met vijf sterren', buffel: 'Buffel geveld', giraf: 'Giraf geveld', king: 'Koning van een troep', realm10: 'Rijk van tien gebieden',
   peace: 'Vrede gesloten', conquer: 'Een troep onderworpen', heir: 'Een erfgenaam', gen3: 'Derde generatie', den: 'Roofdierhol vernietigd', week: 'Een week overleefd', village: 'Wraakjacht overleefd',
+  abdicate: 'Het rijk overgedragen aan je zoon', fire: 'Een bosbrand overleefd', struis: 'Struisvogel geveld', weak: 'Het zwakste dier uit de kudde gepikt', zwaar: 'Koning geworden op zwaar',
   scar5: 'Vijf littekens', sk6: 'Zes vaardigheden', serengeti: 'Koning van de Serengeti', thief: 'Buit van een jachtluipaard', year: 'Een jaar geregeerd',
 };
 let achDone = {}; try { achDone = JSON.parse(localStorage.getItem('lion3d-ach')) || {}; } catch (e) { }
@@ -41,14 +43,14 @@ export function addXp(n) {
   while (H.xp >= need(H.lvl)) { H.lvl++; H.pts++; emit('level', 'Niveau ' + H.lvl + ': kies een vaardigheid in het hol (H)'); tip('lvl', 'Nieuw niveau: druk op H en kies onder Vaardigheden wat je leeuw leert'); }
 }
 export function addFame(n) {
-  H.fame += n; const s = Math.min(5, Math.floor(H.fame / 50));
+  H.fame += n; const s = FAME_AT.filter(v => H.fame >= v).length;
   while (H.stars < s) { H.stars++; emit('star', STARS[H.stars - 1], { n: H.stars }); logAdd('Faam: ' + H.stars + (H.stars === 1 ? ' ster' : ' sterren')); if (G.hooks.star) G.hooks.star(H.stars); }
   if (!H.nick && H.fame >= 100) { const s2 = H.stats; H.nick = s2.duels >= 3 ? 'de Strijder' : s2.ambush > s2.kills * 0.5 ? 'de Stille' : s2.big > s2.kills * 0.4 ? 'de Sterke' : 'de Volharder'; emit('info', 'Je leeuw krijgt een bijnaam: ' + H.name + ' ' + H.nick); logAdd('Bijnaam: ' + H.nick); }
 }
 function mods() {
   const M = G.mod, v = (k, d) => (H.sk[k] ? SKV[k][H.sk[k] - 1] : d), leg = H.stars >= 5;
-  M.vis = v('schaduw', 1); M.sprint = v('sprinter', 1); M.stam = v('adem', 1); M.strike = v('nekbeet', 0) + (leg ? 0.04 : 0); M.grip = v('greep', 0); M.scent = v('spoor', 1);
-  M.dmgOut = v('vechter', 1) * (1 + 0.02 * H.scars) * (leg ? 1.1 : 1); M.dmgIn = v('huid', 1); M.heal = v('herstel', 1); M.roar = v('alfa', 1); M.band = v('koning', 1); M.lion = v('leider', 0); M.cub = v('moeder', 1); M.cubDmg = v('oppas', 1);
+  M.vis = v('schaduw', 1) * G.diff.alert; M.sprint = v('sprinter', 1); M.stam = v('adem', 1); M.strike = v('nekbeet', 0) + (leg ? 0.04 : 0); M.grip = v('greep', 0); M.scent = v('spoor', 1);
+  M.dmgOut = v('vechter', 1) * (1 + 0.02 * H.scars) * (leg ? 1.1 : 1); M.dmgIn = v('huid', 1) * G.diff.dmg; M.heal = v('herstel', 1); M.roar = v('alfa', 1); M.band = v('koning', 1); M.lion = v('leider', 0); M.cub = v('moeder', 1); M.cubDmg = v('oppas', 1);
 }
 
 // ---------- jachtscore ----------
@@ -61,7 +63,7 @@ export function heroKill(e) {
   if (S.big || e.big) { b.push('Grote prooi'); st.big++; H.dc.big = 1; }
   const stars = clamp(1 + b.length, 1, 5); st.best = Math.max(st.best, stars); if (stars >= 3) H.dc.star3 = 1;
   addXp((S.xp || 8) + 2 * b.length); addFame(S.need ? 6 : S.big ? 2 : 1);
-  if (st.kills === 1) { ach('first'); logAdd('Eerste prooi: een ' + (S.name || 'dier').toLowerCase()); } if (st.kills >= 10) ach('ten'); if (st.kills >= 50) ach('fifty'); if (stars >= 5) ach('perfect');
+  if (st.kills === 1) { ach('first'); logAdd('Eerste prooi: een ' + (S.name || 'dier').toLowerCase()); } if (st.kills >= 10) ach('ten'); if (st.kills >= 50) ach('fifty'); if (stars >= 5) ach('perfect'); if (e.q && e.q.weak) ach('weak'); if (e.kind === 'struis') ach('struis');
   if (e.kind === 'buffel') { ach('buffel'); logAdd('Een buffel geveld'); } if (e.kind === 'giraf') { ach('giraf'); logAdd('Een giraf geveld'); }
   tip('eat', 'Eet met E tot je buik vol is. Met X sleep je de prooi mee, bijvoorbeeld naar het hol');
   return { stars, b };
@@ -147,6 +149,7 @@ export function updateHero(dt, inp, tscale) {
   if (G.scentMode) {
     const near = (o) => Math.hypot(o.x - p.x, o.z - p.z);
     for (const hd of G.herds) if (hd.known && hd.members.length && near(hd) < 320) G.marks.push({ x: hd.x, y: W.groundY(hd.x, hd.z) + 3.2, z: hd.z, text: SPECIES[hd.kind].pl + ' ' + Math.round(near(hd)) + ' m', hot: false });
+    for (const q of G.prey) if (q.weak && q.state !== 'down' && !(q.hide > 0) && near(q) < 110) G.marks.push({ x: q.x, y: q.y + q.S.sh + 1.1, z: q.z, text: 'zwak dier', hot: true });
     for (const c of G.carcasses) if (c.meat > 0 && near(c) < 320 && near(c) > 12) G.marks.push({ x: c.x, y: W.groundY(c.x, c.z) + 2, z: c.z, text: 'karkas ' + Math.round(near(c)) + ' m', hot: false });
   }
   // alarm bij dorst en honger

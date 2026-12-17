@@ -37,7 +37,7 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
 #wind{width:46px;height:46px;border-radius:50%;border:1px solid var(--line);position:relative;flex:none}
 #wind svg{position:absolute;inset:0;width:100%;height:100%}
 #wind span{position:absolute;left:50%;bottom:-17px;transform:translateX(-50%);font-size:10px;letter-spacing:.12em;text-transform:uppercase;opacity:.75}
-#clock{padding-bottom:22px}
+#clock{padding-bottom:22px}#regL{font-size:11.5px;margin-top:4px;opacity:.85;white-space:nowrap}#regL.own{color:#f0c76a}#regL.foe{color:#ff9d8a}#regL:empty{display:none}
 #heat{position:static;padding:7px 14px;font-size:13px;display:none}
 #mini{right:20px;top:116px;padding:7px;width:190px;height:190px}
 #mini canvas{position:absolute;left:7px;top:7px;width:176px;height:176px;border-radius:6px}
@@ -111,8 +111,9 @@ button.go:hover{filter:brightness(1.08)}
 <div id="hud" class="hide">
   <div id="hurt"></div>
   <div id="goals" class="panel"><h2 id="chapN">Hoofdstuk 1</h2><h1 id="chapT">Zwerver</h1><ul id="goalL"></ul><div id="dayH"><h2>Vandaag</h2><ul id="dayL"></ul></div><div id="info"></div></div>
+  <div id="flash" style="position:fixed;inset:0;background:#eef2ff;opacity:0;pointer-events:none;z-index:4;transition:opacity .06s"></div>
   <div id="tip" class="panel"></div>
-  <div id="clock" class="panel"><div><div class="d" id="dayN">Dag 1</div><div class="t" id="time">06:30</div></div><div id="wind"><svg viewBox="-23 -23 46 46"><g id="windA"><path d="M0 -15 L6 2 L1.6 0 L1.6 15 L-1.6 15 L-1.6 0 L-6 2 Z" fill="#e8c27a"/></g></svg><span>Wind</span></div></div>
+  <div id="clock" class="panel"><div><div class="d" id="dayN">Dag 1</div><div class="t" id="time">06:30</div><div id="regL"></div></div><div id="wind"><svg viewBox="-23 -23 46 46"><g id="windA"><path d="M0 -15 L6 2 L1.6 0 L1.6 15 L-1.6 15 L-1.6 0 L-6 2 Z" fill="#e8c27a"/></g></svg><span>Wind</span></div></div>
   <div id="stats" class="panel">
     <div id="who"></div>
     <div class="bar" id="b-hp"><span>Gezondheid</span><i><b></b></i></div>
@@ -138,6 +139,7 @@ button.go:hover{filter:brightness(1.08)}
 <div id="help" class="panel"></div>
 <div id="bigmap" class="panel"><div class="dh"><b>Kaart van de savanne</b><span>Y of Esc = sluiten</span></div><canvas id="bigC" width="640" height="640"></canvas><small>Goud = jouw rijk · rood = Rode Manen · blauw of grijs = andere troepen · groen = bondgenoot · stippen = kuddes die je ruikt · ruit = olifant, neushoorn of nijlpaard · kruis = karkas</small></div>
 <div id="title"><h1>LION</h1><p class="s">Be a lion, become a king</p><button class="go" id="cont" style="display:none;margin-bottom:14px">Verder spelen</button><button class="go" id="start">Begin je leven</button>
+  <div class="q df">Moeilijkheid: <a data-d="makkelijk">makkelijk</a><a data-d="normaal">normaal</a><a data-d="zwaar">zwaar</a></div>
   <div class="q">Beeldkwaliteit: <a data-q="low">laag</a><a data-q="med">middel</a><a data-q="high">hoog</a></div>
   <div class="cr">Leeuwmodel: “Lion Animated” van Zee (sketchfab.com/zamanozitech), licentie CC BY 4.0, aangepast (kleur, manen)</div>
   <div class="n">Nieuwe 3D-Lion in opbouw · je voortgang wordt in deze browser bewaard</div></div>

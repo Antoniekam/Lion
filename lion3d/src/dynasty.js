@@ -26,7 +26,7 @@ function litter() {
 // een jongeling loopt mee met de troep (zelfde gedrag als een leeuwin)
 function promote(c) { D.cubs.splice(D.cubs.indexOf(c), 1); c.i = P.lions.length + 1; c.st = 'follow'; P.lions.push(c); emit('info', c.name + ' is nu jongeling en loopt mee met de troep'); goal('cubs'); }
 function grownUp(c) {
-  c.age = 1;
+  c.age = 1; if (G.hooks.grown) G.hooks.grown(c);
   if (c.male) {
     if (P.lions.some(l => l.heir)) { remove(c); if (G.hooks.prince) { G.hooks.prince(c.name, c.bastard); emit('info', c.name + ' is volwassen: hij is nu prins van je troep'); } else emit('info', c.name + ' is volwassen en trekt weg als zwerver'); return; }
     const A = makeAnimal('leeuw', D.seed++); D.scene.remove(c.A.root); D.scene.add(A.root); c.A = A; c.S = A.S; c.kind = 'leeuw'; c.heir = true; c.child = false;
@@ -34,6 +34,7 @@ function grownUp(c) {
   } else { emit('info', c.name + ' is volwassen en jaagt nu mee als leeuwin'); c.child = false; goal('heir'); }
   c.A.root.scale.setScalar(sizeOf(c));
 }
+export function removeLion(c) { remove(c); }
 function remove(c) { D.scene.remove(c.A.root); let k = P.lions.indexOf(c); if (k >= 0) { P.lions.splice(k, 1); P.lions.forEach((l, n) => { l.i = n + 1; }); } k = D.cubs.indexOf(c); if (k >= 0) D.cubs.splice(k, 1); }
 
 export function initDynasty(scene) {
@@ -47,11 +48,11 @@ export function dynLeapHit(p, fx, fz) {
   return false;
 }
 // sterf je met een erfgenaam, dan speel je verder als je zoon
-function succeed() {
+function succeed(abd) {
   const h = P.lions.find(l => l.heir) || P.lions.find(l => l.child && l.male && l.age >= 0.5); if (!h) return false;
   const p = G.player; p.x = h.x; p.z = h.z; p.h = h.h; p.health = 100; p.hunger = 70; p.thirst = 70; p.stamina = 100; p.act = null; p.leap = null; p.vx = p.vz = 0; p.stalk = false;
   remove(h); D.gen++; P.duel = null; P.band = Math.max(20, P.band - 10);
-  emit('succeed', h.name + ' neemt de troep over', { gen: D.gen, name: h.name }); return true;
+  emit('succeed', h.name + ' neemt de troep over', { gen: D.gen, name: h.name, trait: h.trait, abd: !!abd }); return true;
 }
 
 export function updateDynasty(dt, inp, tscale) {

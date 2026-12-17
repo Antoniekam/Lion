@@ -33,8 +33,13 @@ function autoCounts() {
 export function assign() {
   const A = adults(); if (DN.auto) DN.n = autoCounts();
   let tot = DN.n.jager + DN.n.wachter + DN.n.oppas; while (tot > A.length) { for (const j of ['oppas', 'wachter', 'jager']) if (tot > A.length && DN.n[j] > 0) { DN.n[j]--; tot--; } }
-  let i = 0; for (const j of ['jager', 'wachter', 'oppas']) for (let k = 0; k < DN.n[j]; k++) { const l = A[i++]; if (l.job !== j) { l.job = j; if (j !== 'jager') l.trip = null; l.tripT = 20 + R() * 40; } }
-  for (; i < A.length; i++) { A[i].job = 'mee'; A[i].trip = null; }
+  // wie al die taak heeft houdt hem; daarna eerst wie er het karakter voor heeft
+  const pool = A.slice(), FIT = { jager: 'snel', wachter: 'dapper', oppas: 'zorgzaam' };
+  for (const j of ['jager', 'wachter', 'oppas']) for (let k = 0; k < DN.n[j]; k++) {
+    let l = pool.find(o => o.job === j && o.trait === FIT[j]) || pool.find(o => o.trait === FIT[j] && !o.trip) || pool.find(o => o.job === j) || pool.find(o => o.trait !== 'sluw') || pool[0];
+    pool.splice(pool.indexOf(l), 1); if (l.job !== j) { l.job = j; if (j !== 'jager') l.trip = null; l.tripT = 20 + R() * 40; }
+  }
+  for (const l of pool) { l.job = 'mee'; l.trip = null; }
 }
 
 // taak van een leeuwin die niet met jou meeloopt. Geeft true terug als de taak de beweging regelt.
@@ -56,7 +61,7 @@ export function denJob(l, dt) {
     if (d < 45) { T.st = 'stalk'; T.w = 7 + R() * 6; } else if (T.t > 150) T.st = 'back';
   } else if (T.st === 'stalk') {
     l.mode = 'stalk'; go(l, h.x, h.z, 1.4, dt); T.w -= dt;
-    if (T.w <= 0) { T.st = 'back'; T.ok = R() < 0.3 + P.band * 0.004 + (G.flags.risk || 0) + (G.night ? 0.08 : 0) + (G.flags.seasonDen ? 0.1 : 0) + (G.flags.poach ? 0.06 : 0) + 0.03 * hxl(l); if (G.hooks.tripDone) G.hooks.tripDone(l, T); if (T.ok && Math.hypot(l.x - G.player.x, l.z - G.player.z) > 60 && h.members.length > 3) { const q = h.members[h.members.length - 1]; if (q && q.state !== 'down') { h.members.pop(); G.prey.splice(G.prey.indexOf(q), 1); G.scene.remove(q.A.root); } } }
+    if (T.w <= 0) { T.st = 'back'; T.ok = R() < 0.3 + P.band * 0.004 + (G.flags.risk || 0) + (G.night ? 0.08 : 0) + (G.flags.seasonDen ? 0.1 : 0) + (G.flags.poach ? 0.06 : 0) + 0.03 * hxl(l) + (l.trait === 'snel' ? 0.1 : 0); if (G.hooks.tripDone) G.hooks.tripDone(l, T); if (T.ok && Math.hypot(l.x - G.player.x, l.z - G.player.z) > 60 && h.members.length > 3) { const q = h.members[h.members.length - 1]; if (q && q.state !== 'down') { h.members.pop(); G.prey.splice(G.prey.indexOf(q), 1); G.scene.remove(q.A.root); } } }
   } else {
     l.mode = 'move'; const d = go(l, P.den.x + Math.cos(l.i) * 4, P.den.z + Math.sin(l.i) * 4, T.ok ? 3.6 : 5, dt);
     if (d < 6) {
@@ -97,7 +102,7 @@ function renderJobs() {
   h += bar('Troepband', P.band / 100, '#e0a040', Math.round(P.band)) + bar('Groei', A.length / (G.flags.cap || 8), '#8cc85a', A.length + ' van ' + (G.flags.cap || 8) + ' leeuwinnen · ' + cubs + (cubs === 1 ? ' welp' : ' welpen')) + '</div>';
   h += `<div class="dp"><span>Prioriteit</span>${[['eten', 'Eten'], ['veilig', 'Veiligheid'], ['groei', 'Groei']].map(([k, t]) => `<button data-a="prio" data-v="${k}" class="${DN.prio === k && DN.auto ? 'on' : ''}">${t}</button>`).join('')}<button data-a="auto" class="${DN.auto ? 'on' : ''}" style="margin-left:auto">Automatisch verdelen: ${DN.auto ? 'AAN' : 'UIT'}</button></div>`;
   for (const j of ORDER) {
-    const J = JOBS[j], ln = A.filter(l => l.job === j), names = ln.map(l => l.name + ' <em>' + HXN[hxl(l)] + (l.trip ? ', op jacht' : l.hurtT > 0 ? ', gewond' : '') + '</em>').join(', ') || '–';
+    const J = JOBS[j], ln = A.filter(l => l.job === j), names = ln.map(l => l.name + ' <em>' + (l.trait ? l.trait + ', ' : '') + HXN[hxl(l)] + (l.born !== undefined && G.day - l.born > l.life - 4 ? ', oud' : '') + (l.trip ? ', op jacht' : l.hurtT > 0 ? ', gewond' : '') + '</em>').join(', ') || '–';
     h += `<div class="dj"><u style="background:${J.col}"></u><div class="dn"><b>${J.n}</b><small>${J.d}</small></div>`;
     h += j === 'mee' ? `<div class="dc"><b>${ln.length}</b><small>de rest</small></div>` : `<div class="dc"><button data-a="cnt" data-j="${j}" data-d="-1">−</button><b>${DN.n[j]}</b><button data-a="cnt" data-j="${j}" data-d="1">+</button></div>`;
     h += `<div class="dl">${names}</div></div>`;
@@ -132,3 +137,4 @@ export function toggleDen(v, tab) {
 }
 export function saveDen() { return { auto: DN.auto, prio: DN.prio, n: DN.n, told: DN.told }; }
 export function loadDen(s) { if (!s) return; DN.auto = !!s.auto; DN.prio = s.prio || 'eten'; DN.n = { jager: 0, wachter: 0, oppas: 0, ...(s.n || {}) }; DN.told = !!s.told; DN.day = G.day; }
+G.hooks.closeDen = () => toggleDen(false);

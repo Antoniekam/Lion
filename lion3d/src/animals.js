@@ -199,6 +199,11 @@ SPECIES.nijlpaard = { name: 'Nijlpaard', pl: 'nijlpaarden', L: 1.75, sh: 1.4, hp
   base: [0.42, 0.35, 0.36], belly: [0.62, 0.47, 0.46], dark: [0.25, 0.2, 0.2], head: 'dik', headTilt: -0.2, hd: { len: 0.9, skull: [0.36, 0.33], snout: [0.36, 0.26], earS: 0.16, nostril: true, noseK: 1.05 }, smooth: true, walk: 1.2, run: 9, stride: [1.6, 3.2], mini: '#806a70' };
 SPECIES.krokodil = { name: 'Krokodil', pl: 'krokodillen', L: 1.7, sh: 0.38, hp: 0.36, chestW: 0.26, chestH: 0.14, bellyW: 0.31, bellyH: 0.15, hipW: 0.25, hipH: 0.13, neckLen: 0.28, neckAng: 0.0, neckR0: 0.19, neckR1: 0.16, legF: [0.07, 0.05, 0.04], legH: [0.08, 0.05, 0.04], paw: 0.06, pillar: true, tail: 1.9, tuft: 0.1, tailFlat: true,
   base: [0.3, 0.33, 0.2], belly: [0.72, 0.7, 0.5], dark: [0.12, 0.13, 0.08], head: 'dik', headTilt: 0, hd: { len: 0.78, skull: [0.2, 0.1], snout: [0.11, 0.05], teeth: true, earS: 0.01 }, smooth: true, walk: 0.8, run: 5, stride: [0.7, 1.4], mini: '#405030' };
+SPECIES.struis = { name: 'Struisvogel', pl: 'struisvogels', L: 0.42, sh: 1.34, hp: 1.36, chestW: 0.22, chestH: 0.27, bellyW: 0.28, bellyH: 0.31, hipW: 0.25, hipH: 0.28, neckLen: 0.95, neckAng: 1.28, neckR0: 0.065, neckR1: 0.04, legF: [0.05, 0.03, 0.02], legH: [0.1, 0.04, 0.03], paw: 0.055, tail: 0.12, tuft: 0.03,
+  base: [0.1, 0.095, 0.09], belly: [0.82, 0.66, 0.6], dark: [0.2, 0.17, 0.16], faceCol: [0.8, 0.64, 0.58], head: 'dik', headTilt: -1.15, hd: { len: 0.17, skull: [0.052, 0.05], snout: [0.03, 0.018], earS: 0.01 }, smooth: true, biped: true, plume: [0.95, 0.94, 0.9], walk: 1.4, run: 20.5, stride: [1.2, 3.3], meat: 70, strike: 0.7, xp: 8, kick: [0.75, 8, 8], mini: '#1c1c1c' };
+SPECIES.stekel = { ...SPECIES.zwijn, name: 'Stekelvarken', pl: 'stekelvarkens', L: 0.5, sh: 0.34, hp: 0.36, chestW: 0.13, chestH: 0.14, bellyW: 0.16, bellyH: 0.16, hipW: 0.15, hipH: 0.15, neckLen: 0.1, neckR0: 0.11, neckR1: 0.09, legF: [0.04, 0.03, 0.025], legH: [0.045, 0.03, 0.025], paw: 0.03, tail: 0.1, tuft: 0.02, base: [0.2, 0.17, 0.15], belly: [0.26, 0.22, 0.2], crest: null, quills: 0.2,
+  hd: { len: 0.2, skull: [0.085, 0.085], snout: [0.055, 0.05], earS: 0.12 }, hoof: false, walk: 0.8, run: 6.5, stride: [0.35, 0.9], meat: 30, strike: 0.95, xp: 5, kick: null, prick: 9, burrow: false, mini: '#3a3430' };
+SPECIES.jakhals = derive('hyena', 0.55, { name: 'Jakhals', pl: 'jakhalzen', base: [0.74, 0.56, 0.32], belly: [0.9, 0.82, 0.66], dark: [0.16, 0.13, 0.11], crest: [0.25, 0.22, 0.2], brindle: false, bigEar: 1.7, hp: 0.4, tail: 0.38, tuft: 0.05, run: 14.5, pl: 'jakhalzen' });
 SPECIES.luipaard = derive('leeuwin', 0.74, { name: 'Luipaard', pl: 'luipaarden', base: [0.9, 0.72, 0.4], tex: 'spots', tail: 0.9, tuft: 0.04, run: 14, mane: false });
 SPECIES.jachtluipaard = derive('leeuwin', 0.8, { name: 'Jachtluipaard', pl: 'jachtluipaarden', base: [0.92, 0.76, 0.48], tex: 'dots', chestW: 0.15, bellyW: 0.115, bellyH: 0.13, hipW: 0.13, hipH: 0.15, legF: [0.06, 0.04, 0.034], legH: [0.085, 0.045, 0.034], paw: 0.05, tail: 0.85, tuft: 0.04, hk: 0.8, run: 22, stride: [1.1, 4.2] });
 SPECIES.hond = derive('hyena', 0.88, { name: 'Wilde hond', pl: 'wilde honden', base: [0.92, 0.76, 0.5], belly: [0.92, 0.8, 0.6], tex: 'hond', crest: null, bigEar: 1.9, hp: 0.68, hipW: 0.14, hipH: 0.16, tail: 0.4, run: 13.5 });
@@ -378,9 +383,18 @@ export function makeAnimal(kind, seed = 1) {
     add(knee, pawG, plain);
     if (S.hoof) { add(knee, blob(0, 0, 0, R[1] * 1.1, R[1] * 1.2, R[1] * 1.04, S.stripes ? [1, 1, 1] : legCol(0.45, 0), 7), mat); add(knee, blob(fx, fy + S.paw * 1.2, 0, R[2] * 1.15, R[2] * 1.3, R[2] * 1.1, S.stripes ? [1, 1, 1] : legCol(0.85, 0), 6), mat); }
     const L = { hip, knee, front, side, rest, krest, len: span };
-    hip.rotation.z = rest; knee.rotation.z = krest; legs.push(L); return L;
+    hip.rotation.z = rest; knee.rotation.z = krest; legs.push(L); if (S.biped && front) hip.visible = false; return L;
   };
   mkLeg(true, -1); mkLeg(true, 1); mkLeg(false, -1); mkLeg(false, 1);
+  if (S.quills) {   // stekels: lange zwart-witte pennen die naar achteren over de rug liggen
+    const qs = [], rq = rng(seed * 17 + 3);
+    for (let i = 0; i < 70; i++) { const u = rq(), x = lerp(shX - 0.05, hipX - S.hipW * 0.6, u), a = (rq() - 0.5) * 2.2, w = lerp(S.chestW, S.hipW, u), h = lerp(S.chestH, S.hipH, u), yc = lerp(shC, hipC, u), len = S.quills * (0.6 + rq() * 0.6) * (0.6 + u * 0.7); qs.push(blob(x - len * 0.6, yc + Math.cos(a) * h * 1.02 + len * 0.22, Math.sin(a) * w * 1.02, len, 0.012, 0.012, i % 3 ? [0.93, 0.9, 0.82] : [0.1, 0.09, 0.08], 5)); }
+    add(body, mergeGeometries(qs), plain);
+  }
+  if (S.plume) {   // struisvogel: witte pluimen aan vleugel en staart
+    const pl = []; for (const s of [-1, 1]) pl.push(blob(-0.02, midC + S.bellyH * 0.25, s * S.bellyW * 0.95, S.L * 0.75, S.bellyH * 0.5, 0.05, [0.12, 0.11, 0.11], 8), blob(hipX - 0.02, midC - S.bellyH * 0.1, s * S.bellyW * 0.9, S.L * 0.35, S.bellyH * 0.28, 0.05, S.plume, 8));
+    pl.push(blob(hipX - S.hipW * 0.9, hipC + S.hipH * 0.25, 0, 0.2, 0.16, 0.17, S.plume, 8)); add(body, mergeGeometries(pl), plain);
+  }
   // staart
   const tail = new THREE.Group(); tail.position.set(hipX - S.hipW * 0.95, hipC + S.hipH * 0.35, 0); body.add(tail);
   const tl = S.tail, tr = S.tuft;

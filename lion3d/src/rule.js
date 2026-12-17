@@ -9,7 +9,8 @@ import { D, young } from './dynasty.js';
 import { V } from './village.js';
 import { SE } from './season.js';
 import { addTab, adults, denCount, DN } from './den.js';
-import { H, addXp, addFame, logAdd, ach, rank, STARS, RANKS, tip } from './hero.js';
+import { L, kingAge, kingStage, KING_TRAIT, abdicate } from './life.js';
+import { H, addXp, addFame, logAdd, ach, rank, STARS, RANKS, tip, FAME_AT } from './hero.js';
 import { rng, clamp, lerp, angDiff, TAU } from './util.js';
 
 const R = rng(8088);
@@ -210,7 +211,7 @@ const bar = (lbl, v, col, txt) => `<div class="dr"><span>${lbl}</span><i><b styl
 function renderKing() {
   const st = H.stats, nx = RANKS.find(r => r[0] > H.xp), lv0 = 20 * (H.lvl - 1) * H.lvl, lv1 = 20 * H.lvl * (H.lvl + 1), allies = TR.list.filter(t => t.peace || t.down).length + (RL.rivalDown ? 1 : 0);
   let h = `<div class="kv"><b>${esc(H.name)}${H.nick ? ' ' + H.nick : ''}</b> · ${H.title}${D.gen > 1 ? ' · generatie ' + D.gen : ''}<small>${rank()}${nx ? ' (volgende rang: ' + nx[1] + ' bij ' + nx[0] + ' ervaring)' : ''} · dag ${G.day}${H.kingDay ? ' · koning sinds dag ' + H.kingDay : ''}</small></div><div class="dg">`;
-  h += bar('Niveau ' + H.lvl, (H.xp - lv0) / (lv1 - lv0), '#e0a040', Math.floor(H.xp) + ' / ' + lv1 + ' ervaring') + bar('Faam', (H.fame % 50) / 50, '#f0c76a', '★'.repeat(H.stars) + '☆'.repeat(5 - H.stars) + ' ' + Math.floor(H.fame));
+  h += bar('Niveau ' + H.lvl, (H.xp - lv0) / (lv1 - lv0), '#e0a040', Math.floor(H.xp) + ' / ' + lv1 + ' ervaring') + bar('Faam', H.stars >= 5 ? 1 : (H.fame - (FAME_AT[H.stars - 1] || 0)) / (FAME_AT[H.stars] - (FAME_AT[H.stars - 1] || 0)), '#f0c76a', '★'.repeat(H.stars) + '☆'.repeat(5 - H.stars) + ' ' + Math.floor(H.fame));
   h += bar('Reserve', H.cond / 100, '#c9873a', Math.round(H.cond) + ' · vet voor magere dagen') + bar('Littekens', H.scars / 6, '#b8564a', H.scars + ' · +' + H.scars * 2 + '% kracht');
   if (P.owned) h += bar('Vertrouwen', RU.rep.trust / 100, '#7aa8e0', Math.round(RU.rep.trust) + ' · hoe andere troepen je woord wegen') + bar('Ontzag', RU.rep.awe / 100, '#b07ad0', Math.round(RU.rep.awe) + ' · vanaf 60 pakt niemand je grond af');
   h += '</div><div class="two"><div><h4>Rijk</h4>';
@@ -221,7 +222,7 @@ function renderKing() {
 }
 function renderDyn() {
   const q = queen(), heir = P.lions.find(l => l.heir), y = young();
-  let h = `<div class="two"><div><h4>Familie</h4><p><b>${esc(H.name)}</b> · koning · generatie ${D.gen}</p>${q ? `<p><b>${q.name}</b> · koningin en leidster van de jacht (${HX[hxLvl(q)]})</p>` : ''}<p>${heir ? '<b>' + heir.name + '</b> · erfgenaam: sterf je, dan speel je als hem verder' : 'Nog geen erfgenaam: een zoon moet volwassen worden'}</p>`;
+  let h = `<div class="two"><div><h4>Familie</h4><p><b>${esc(H.name)}</b> · koning · generatie ${D.gen} · ${kingStage()} (dag ${Math.max(1, kingAge())} van zijn leven als volwassene${kingAge() >= L.oldAt ? ', nog ' + Math.max(0, L.endAt - kingAge()) + ' te gaan' : ''})${L.trait ? ' · ' + L.trait + ': ' + KING_TRAIT[L.trait] : ''}</p>${kingAge() >= L.oldAt && heir ? '<p><button data-a="abd">Draag het rijk over aan ' + heir.name + '</button> <small>Je speelt verder als je zoon; hij erft één vaardigheid.</small></p>' : ''}${q ? `<p><b>${q.name}</b> · koningin en leidster van de jacht (${HX[hxLvl(q)]})</p>` : ''}<p>${heir ? '<b>' + heir.name + '</b> · erfgenaam: sterf je, dan speel je als hem verder' : 'Nog geen erfgenaam: een zoon moet volwassen worden'}</p>`;
   h += `<h4>Jongen</h4>${D.cubs.length ? D.cubs.map(c => `<p>${c.name} · welp (${c.male ? 'mannetje' : 'vrouwtje'}) · ${Math.round(c.age * 200)}% gegroeid · gezondheid ${Math.round(c.hp)}</p>`).join('') : '<p class="dim">Geen welpen in het hol.' + (D.born && adults().length >= capOf() ? ' De troep is vol: meer gebied geeft ruimte voor een nieuw nest.' : P.food <= 45 ? ' Weinig voedsel: een nieuw nest laat op zich wachten.' : '') + '</p>'}${y.map(c => `<p>${c.name} · jongeling (${c.male ? 'mannetje' : 'vrouwtje'}) · ${Math.round(c.age * 100)}% volwassen</p>`).join('')}`;
   h += `<h4>Voorvaders</h4>${H.gens.length ? H.gens.map((g, i) => `<p>Generatie ${i + 1}: ${esc(g.name)} · ${g.title} · ${g.days} dagen · ${g.kills} prooien</p>`).join('') : '<p class="dim">Jij bent de eerste van je lijn.</p>'}</div>`;
   h += `<div><h4>Prinsen</h4>${RU.princes.length ? '' : '<p class="dim">Zonen die volwassen worden terwijl je al een erfgenaam hebt, worden prins. Geef ze opdrachten, anders keren ze zich tegen je.</p>'}`;
@@ -232,7 +233,9 @@ function renderDyn() {
   });
   return h + '</div></div>';
 }
+const toggleDenLater = () => { DN.open && G.hooks.closeDen && G.hooks.closeDen(); };
 function clickDyn(d) {
+  if (d.a === 'abd') { if (abdicate()) toggleDenLater(); return; }
   if (d.a !== 'pm') return; const pr = RU.princes[+d.i]; if (!pr || pr.mission) return;
   if (d.v === 'scout') { pr.mission = { type: 'scout', until: G.day + 1 }; G.flags.scout = G.day + 1; for (const t of TR.list) RU.known[t.id] = true; emit('info', 'Prins ' + pr.name + ' verkent het land: vandaag ken je alle kuddes'); }
   else if (d.v === 'land') { pr.mission = { type: 'land', until: G.day + 2 }; emit('info', 'Prins ' + pr.name + ' trekt eropuit om een gebied te veroveren'); }

@@ -39,6 +39,8 @@ function tone(f0, f1, dur, vol, type = 'sine') {
 }
 export const sfx = {
   leap: () => noise(0.35, 500, 1800, 0.25, 0.8),
+  thunder: (v = 1) => { noise(0.25, 2400, 300, 0.5 * v, 0.6); noise(2.8, 220, 45, 0.7 * v, 0.5); tone(70, 32, 2.4, 0.35 * v); },
+  birds: () => { for (let i = 0; i < 6; i++) setTimeout(() => noise(0.09, 2600, 900, 0.12, 0.8), i * 70); },
   hit: () => { tone(140, 40, 0.35, 0.6); noise(0.2, 300, 80, 0.5, 0.6); },
   miss: () => noise(0.25, 900, 200, 0.25, 1),
   splash: () => { if (!play('plons', 0.6)) noise(0.5, 1200, 300, 0.3, 0.7); },

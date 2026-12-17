@@ -10,7 +10,7 @@ import { makeDetailTextures, makeHeightTexture, makeTerrain, makeWater } from '.
 import { makeGrass } from './grass.js';
 import { makeFlora } from './flora.js';
 import { makeSky } from './sky.js';
-import { G, initGame, update, goal, place } from './game.js';
+import { G, initGame, update, goal, place, setDiff, takeDown } from './game.js';
 import { animate, makeAnimal, SPECIES } from './animals.js';
 import { P, initPride, onKill, setChapter } from './pride.js';
 import { RL, RN, saveRealm, loadRealm } from './realm.js';
@@ -22,6 +22,8 @@ import { DN, initDenUI, toggleDen, renderDen, saveDen, loadDen } from './den.js'
 import { F, saveFauna, loadFauna } from './fauna.js';
 import { H, heroKill, saveHero, loadHero, farewell } from './hero.js';
 import { RU, saveRule, loadRule, command, practice } from './rule.js';
+import { L, saveLife, loadLife } from './life.js';
+import { X, saveExtra, loadExtra, startFire } from './extra.js';
 import { AUTO, autoStep } from './auto.js';
 import { HELP } from './help.js';
 import { play } from './audio.js';
@@ -245,7 +247,7 @@ function readInput(dt) {
 // ---------- gebeurtenissen ----------
 function handleEvents() {
   for (const e of G.events) {
-    if (G.hooks.hero) G.hooks.hero(e); if (G.hooks.rule) G.hooks.rule(e);
+    if (G.hooks.hero) G.hooks.hero(e); if (G.hooks.life) G.hooks.life(e); if (G.hooks.rule) G.hooks.rule(e);
     if (e.type === 'kill') { const sc = heroKill(e); banner(e.by ? 'De troep jaagt mee' : sc && sc.b.length ? sc.b.join(' · ') : 'Prooi gevangen', e.text + (sc ? '  ' + '★'.repeat(sc.stars) : '')); sfx.hit(); onKill(e); if (!e.by) for (const l of P.lions) l.tired = Math.max(l.tired, 25); save(); }
     else if (e.type === 'chapterStart') { banner('Hoofdstuk ' + e.n, e.text, 4.5); save(); }
     else if (e.type === 'duel') { banner('Duel', e.text, 3); sfx.roar(); }
@@ -291,6 +293,10 @@ function handleEvents() {
     else if (e.type === 'hurt') { sfx.hit(); }
     else if (e.type === 'hit') { sfx.hit(); if (!e.quiet) banner('', e.text, 1.2); }
     else if (e.type === 'info') banner('', e.text, 2);
+    else if (e.type === 'fire') { banner('Bosbrand', e.text, 6); sfx.alarm && sfx.alarm(); }
+    else if (e.type === 'birds') { banner('', e.text, 2.5); sfx.birds(); }
+    else if (e.type === 'thunder') { const fl = $('flash'); setTimeout(() => { fl.style.opacity = 0.5 * e.vol + 0.15; setTimeout(() => { fl.style.opacity = 0; }, 90); setTimeout(() => { fl.style.opacity = 0.3 * e.vol; setTimeout(() => { fl.style.opacity = 0; }, 70); }, 190); }, 0); setTimeout(() => sfx.thunder(e.vol), e.delay * 1000); }
+    else if (e.type === 'report') showTip('Ochtend van dag ' + e.day + ': ' + e.text);
     else if (e.type === 'miss') { banner('', e.text, 2); sfx.miss(); }
     else if (e.type === 'goal') { banner('Doel behaald', e.text, 2.6); sfx.goal(); save(); }
     else if (e.type === 'chapter') { setTimeout(() => { banner(G.chapterName, e.text, 3.5); sfx.chapter(); }, 2600); }
@@ -307,13 +313,13 @@ function handleEvents() {
 const SAVE = 'lion3d-save-v1';
 function save() {
   if (!G.started || G.dead || P.duel) return; const p = G.player;
-  try { localStorage.setItem(SAVE, JSON.stringify({ v: 1, time: G.time, day: G.day, chapter: G.chapter, done: G.goals.filter(g => g.done).map(g => g.id), chapterDone: G.chapterDone, kills: G.kills, wind: G.wind.ang, p: { x: p.x, z: p.z, h: p.h, hunger: p.hunger, thirst: p.thirst, health: p.health, stamina: p.stamina }, pride: { owned: P.owned, band: P.band, food: P.food, follow: P.follow, kingGone: P.kingGone }, realm: saveRealm(), dyn: saveDynasty(), vil: saveVillage(), tr: saveTribes(), den: saveDen(), fau: saveFauna(), hero: saveHero(), rule: saveRule() })); } catch (e) { }
+  try { localStorage.setItem(SAVE, JSON.stringify({ v: 1, time: G.time, day: G.day, chapter: G.chapter, done: G.goals.filter(g => g.done).map(g => g.id), chapterDone: G.chapterDone, kills: G.kills, wind: G.wind.ang, p: { x: p.x, z: p.z, h: p.h, hunger: p.hunger, thirst: p.thirst, health: p.health, stamina: p.stamina }, pride: { owned: P.owned, band: P.band, food: P.food, follow: P.follow, kingGone: P.kingGone }, realm: saveRealm(), dyn: saveDynasty(), vil: saveVillage(), tr: saveTribes(), den: saveDen(), fau: saveFauna(), hero: saveHero(), rule: saveRule(), life: saveLife(), extra: saveExtra() })); } catch (e) { }
 }
 function load() {
   let s; try { s = JSON.parse(localStorage.getItem(SAVE)); } catch (e) { } if (!s || s.v !== 1) return false;
   const p = G.player; G.time = s.time; G.day = s.day; G.kills = s.kills; G.wind.ang = s.wind || 0; Object.assign(p, s.p);
   setChapter(s.chapter, true); for (const g of G.goals) if (s.done.includes(g.id)) g.done = true; G.chapterDone = s.chapterDone;
-  Object.assign(P, s.pride); P.day = G.day; loadRealm(s.realm); loadDynasty(s.dyn); loadVillage(s.vil); loadTribes(s.tr); loadDen(s.den); loadFauna(s.fau); loadHero(s.hero); loadRule(s.rule); seasonSnap(G);
+  Object.assign(P, s.pride); P.day = G.day; loadRealm(s.realm); loadDynasty(s.dyn); loadVillage(s.vil); loadTribes(s.tr); loadDen(s.den); loadFauna(s.fau); loadHero(s.hero); loadRule(s.rule); loadLife(s.life); loadExtra(s.extra); seasonSnap(G);
   if (P.owned || P.kingGone) { P.kingGone = true; P.king.A.root.visible = false; for (const l of P.lions) { l.x = p.x + Math.cos(l.i) * 6; l.z = p.z + Math.sin(l.i) * 6; } }
   cam.x = p.x; cam.z = p.z; return true;
 }
@@ -329,7 +335,8 @@ $('start').addEventListener('click', () => start(false));
 if (localStorage.getItem(SAVE)) { $('cont').style.display = 'inline-block'; $('start').textContent = 'Nieuw leven'; }
 $('cont').addEventListener('click', () => start(true));
 $('again').addEventListener('click', () => location.reload());
-document.querySelectorAll('#title .q a').forEach(a => { a.classList.toggle('on', a.dataset.q === QUAL); a.addEventListener('click', () => { localStorage.setItem('lion3d-q', a.dataset.q); location.search = '?q=' + a.dataset.q; }); });
+document.querySelectorAll('#title .df a').forEach(a => { a.classList.toggle('on', a.dataset.d === G.dk); a.addEventListener('click', () => { setDiff(a.dataset.d); document.querySelectorAll('#title .df a').forEach(o => o.classList.toggle('on', o.dataset.d === G.dk)); }); });
+document.querySelectorAll('#title .q a[data-q]').forEach(a => { a.classList.toggle('on', a.dataset.q === QUAL); a.addEventListener('click', () => { localStorage.setItem('lion3d-q', a.dataset.q); location.search = '?q=' + a.dataset.q; }); });
 
 // ---------- hoofdlus ----------
 let fpsNow = 60; let last = performance.now(), T = 0, stepT = 0, fpsAcc = 0, fpsN = 0, lowT = 0;
@@ -387,7 +394,7 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 initDenUI($('den'));
-window.LION = { H, RU, AUTO, autoStep, command, practice, handleEvents, setOverlay, drawMini, F, makeAnimal, SPECIES, place, G, W, P, RL, D, V, SE, TR, DN, toggleDen, onKill, animate, cam, frame, update, save, load, setChapter, start, inp, keys, sky, renderer, scene, camera, THREE, setPaused: (v) => { paused = v; } };
+window.LION = { H, RU, AUTO, autoStep, command, practice, handleEvents, setOverlay, drawMini, F, makeAnimal, SPECIES, place, G, W, P, RL, D, V, SE, TR, DN, L, X, startFire, takeDown, toggleDen, onKill, animate, cam, frame, update, save, load, setChapter, start, inp, keys, sky, renderer, scene, camera, THREE, setPaused: (v) => { paused = v; } };
 frame(0.016);
 $('load').style.opacity = 0; setTimeout(() => $('load').remove(), 700);
 if (!qs.get('manual')) requestAnimationFrame((t) => { last = t; loop(t); });

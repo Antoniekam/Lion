@@ -5,6 +5,7 @@ import { P } from './pride.js';
 import { RL, regAt } from './realm.js';
 import { V } from './village.js';
 import { F } from './fauna.js';
+import { TR } from './tribes.js';
 import { angDiff } from './util.js';
 
 export const AUTO = { on: false, st: 'vrij', herd: null, q: null, t: 0, ph: '', bad: new Map(), note: '', mark: null };
@@ -15,6 +16,12 @@ const stalk = (inp, want) => { if (G.player.stalk !== want) inp.stalkToggle = tr
 const rest = (inp, want) => { if ((G.player.act === 'rest') !== want) inp.restToggle = true; };
 
 export function autoStep(inp, dt) {
+  step0(inp, dt);
+  // krokodillen: zwem er met een boog omheen en steek snel over
+  const p = G.player; if (P.duel || G.dead) return;
+  for (const c of F.crocs) { const d = dist(c, p); if (d < 26 && (inp.mx || inp.mz)) { const ax = (p.x - c.x) / (d || 1), az = (p.z - c.z) / (d || 1), k = (26 - d) / 10; inp.mx += ax * k; inp.mz += az * k; const l = Math.hypot(inp.mx, inp.mz) || 1; inp.mx /= l; inp.mz /= l; if (p.inWater) inp.sprint = true; } }
+}
+function step0(inp, dt) {
   const p = G.player, A = AUTO; inp.mx = inp.mz = 0; inp.sprint = false; A.t += dt;
   if (G.dead || !G.started) return;
   // ---------- duel ----------
@@ -33,7 +40,7 @@ export function autoStep(inp, dt) {
   for (const pk of F.packs) if (pk.st === 'harass' && dist(pk.list[0], p) < 30) { if (Math.floor(A.t * 30) % 40 === 0) inp.roarPressed = true; A.note = 'verjaagt roedel'; }
   if (p.act === 'eat') { A.note = 'eet'; if (p.hunger > 97) inp.mx = 0.01; return; }
   if (p.act === 'drink') { A.note = 'drinkt'; return; }
-  const needKill = G.goals.some(g => !g.done && ['kill', 'strong', 'hunt', 'teach', 'feed'].includes(g.id)) && p.hunger < 96;
+  const needKill = G.goals.some(g => !g.done && (['kill', 'strong', 'hunt', 'teach', 'feed'].includes(g.id) || (g.id === 'survive' && !V.hunt && G.chapter >= 6 && p.health > 80))) && p.hunger < 96;
   const hungry = p.hunger < 62 || (P.owned && P.food < 45 && p.hunger < 90) || needKill, tired = p.health < 45 || p.stamina < 12;
   if (p.act === 'rest') {
     A.note = 'rust';
@@ -53,7 +60,8 @@ export function autoStep(inp, dt) {
   if (hungry && !tired) {
     if (!A.herd || !A.herd.members.length || A.t > A.until) {
       let best = null, bs = 1e9; const helpers = P.owned && P.follow ? P.lions.filter(l => !l.child && dist(l, p) < 40).length : 0;
-      for (const h of G.herds) { if (h.dom || !h.members.length || h.kind === 'baviaan') continue; const S = h.members[0].S; if (S.need && helpers < S.need) continue; const s = dist(h, p) + (A.bad.get(h) > A.t ? 400 : 0) + (S.big && !helpers ? 60 : 0); if (s < bs) { bs = s; best = h; } }
+      const cow = G.chapter >= 6 && G.goals.some(g => g.id === 'survive' && !g.done) && !V.hunt;
+      for (const h of G.herds) { if ((h.dom && !cow) || !h.members.length || h.kind === 'baviaan') continue; const S = h.members[0].S; if (S.need && helpers < S.need) continue; const s = dist(h, p) - (h.dom ? 900 : 0) + (A.bad.get(h) > A.t ? 400 : 0) + (S.big && !helpers ? 60 : 0); if (s < bs) { bs = s; best = h; } }
       A.herd = best; A.q = null; A.ph = 'walk'; A.until = A.t + 170; if (best && A.last && A.last !== best) A.bad.set(A.last, A.t + 240); A.last = best;
     }
     const h = A.herd; if (!h) { rest(inp, true); return; }
@@ -79,10 +87,23 @@ export function autoStep(inp, dt) {
     const I = RL.intr;
     if (I && I.st !== 'off' && I.st !== 'flee' && G.chapter >= 4 && p.health > 55) { A.note = 'verjaagt indringer'; if (dist(I.e, p) < 30 && Math.floor(A.t * 30) % 50 === 0) inp.roarPressed = true; if (G.hint && G.hint[1].startsWith('Val')) inp.actPressed = true; toward(inp, I.e.x, I.e.z); inp.sprint = dist(I.e, p) > 40; return; }
     if (G.night || G.heat > 0.35) { if (dden > 30) { A.note = 'naar het hol'; toward(inp, P.den.x + 6, P.den.z + 4); } else rest(inp, true); return; }
+    const open = (id) => G.goals.some(g => g.id === id && !g.done), fit = p.health > 88 && p.stamina > 60;
+    // rivaliserende koningen uitdagen
+    if (!RL.rivalDown && RL.rival.st === 'home' && (open('rival') || open('allp')) && !open('realm') && !open('r12')) {
+      if (!fit) { rest(inp, true); return; }
+      A.note = 'daagt de Rode Manen uit'; if (G.hint && G.hint[1].startsWith('Daag')) { inp.actPressed = true; return; } toward(inp, RL.rival.king.x, RL.rival.king.z); return;
+    }
+    if (open('see')) { A.note = 'verkent het dorp'; toward(inp, V.x + 40, V.z + 40); return; }
+    if (G.chapter >= 7 && (open('all') || open('allp') || open('peace'))) {
+      const t = TR.list.filter(o => !o.down && !o.peace && o.st === 'home').sort((a, b) => dist(a.king, p) - dist(b.king, p))[0];
+      if (t) { if (!fit) { rest(inp, true); return; } A.note = 'gaat naar de ' + t.name; if (G.hint && G.hint[1].includes('Sluit vrede')) { inp.actPressed = true; return; } if (G.hint && G.hint[1].includes('daag hem uit')) { inp.roarPressed = true; return; } toward(inp, t.king.x, t.king.z); return; }
+    }
+    { const wk = RL.reg.filter(r => r.own === 1 && r.claim < 45).sort((a, b) => dist(a, p) - dist(b, p))[0];
+      if (wk && p.health > 60) { A.note = 'onderhoudt grens'; toward(inp, wk.x, wk.z); if (regAt(p.x, p.z) === wk && G.hint && G.hint[0] === 'T') inp.markPressed = true; return; } }
     if (G.chapter >= 4 && RL.count < 12 && p.health > 60) {
       // markeer het dichtstbijzijnde vrije gebied naast je rijk
-      let M = A.mark; if (!M || M.r.own !== 0) { const c = RL.reg.filter(r => r.land && r.own === 0 && RL.reg.some(o => o.own === 1 && Math.abs(o.i - r.i) <= 1 && Math.abs(o.j - r.j) <= 1)).sort((a, b) => dist(a, p) - dist(b, p))[0]; M = A.mark = c ? { r: c, n: 0 } : null; }
-      if (M) { A.note = 'markeert gebied'; const tx = M.r.x + (M.r.claim > 0 ? 38 : -20), tz = M.r.z + (M.r.claim > 0 ? 20 : -15); const d = toward(inp, tx, tz); if (regAt(p.x, p.z) === M.r && (d < 12 || (A.t % 6 < 0.05))) { inp.markPressed = true; inp.mx = inp.mz = 0; } return; }
+      let M = A.mark; if (!M || M.r.own !== 0 || !RL.reg.some(o => o.own === 1 && Math.abs(o.i - M.r.i) <= 1 && Math.abs(o.j - M.r.j) <= 1)) { const c = RL.reg.filter(r => r.land && r.own === 0 && RL.reg.some(o => o.own === 1 && Math.abs(o.i - r.i) <= 1 && Math.abs(o.j - r.j) <= 1)).sort((a, b) => dist(a, p) - dist(b, p))[0]; M = A.mark = c ? { r: c, n: 0 } : null; }
+      if (M) { A.note = 'markeert gebied'; const tx = M.r.x + (M.r.claim > 0 ? 38 : -20), tz = M.r.z + (M.r.claim > 0 ? 20 : -15); const d = toward(inp, tx, tz); if (regAt(p.x, p.z) === M.r && G.hint && G.hint[0] === 'T' && (d < 12 || (A.t % 6 < 0.05))) { inp.markPressed = true; inp.mx = inp.mz = 0; } return; }
     }
     if (dden > 60) { A.note = 'naar het hol'; toward(inp, P.den.x + 6, P.den.z + 4); return; }
     A.note = 'bij de troep'; if (p.stamina < 90 || p.health < 90) rest(inp, true); return;

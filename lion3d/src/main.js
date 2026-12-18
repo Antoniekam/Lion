@@ -209,7 +209,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code.startsWith('Arrow')) e.preventDefault();
 });
 let muted = false, overlay = null, tipT = 0;
-function showTip(t) { $('tip').textContent = t; $('tip').style.display = 'block'; tipT = 9; }
+function showTip(t) { $('tip').textContent = t; $('tip').style.display = 'block'; $('tip').style.top = P.duel ? '104px' : '20px'; tipT = 9; }   // bovenaan, zodat de tip niet door een melding heen staat
 function setOverlay(o) {
   overlay = o; paused = !!o; $('help').style.display = o === 'help' ? 'block' : 'none'; $('bigmap').style.display = o === 'map' ? 'block' : 'none';
   if (o === 'help') $('help').innerHTML = HELP; if (o === 'map') drawMini($('bigC'), 640, true);
@@ -348,6 +348,7 @@ function frame(dt) {
     if (G.speedK > 1 && (P.duel || V.hunt || G.player.health < 35 || G.dead)) G.speedK = 1;
     for (let n = 0; n < G.speedK; n++) {
       if (AUTO.on) autoStep(inp, sdt);
+      if (G.hooks.drive) G.hooks.drive(inp, sdt);   // koppeling voor tests en opnames
       update(sdt, inp, cam);
       inp.stalkToggle = inp.leapPressed = inp.actPressed = inp.restToggle = inp.followToggle = inp.roarPressed = inp.markPressed = inp.dragPressed = false;
       if (n < G.speedK - 1) handleEvents();

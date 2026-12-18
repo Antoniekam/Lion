@@ -8,7 +8,7 @@ import { rng, clamp, lerp, angDiff, TAU } from './util.js';
 
 const R = rng(6161);
 export const D = { cubs: [], hy: [], gen: 1, litterT: 20, raidT: 0, raid: false, growDays: 3, scene: null, night: false, seed: 500, born: 0 };
-const FEM = ['Neema', 'Zawadi', 'Amara', 'Jamila', 'Subira', 'Rehema', 'Dalila', 'Hasina'], MALE = ['Jabari', 'Tendai', 'Kito', 'Azizi', 'Bakari', 'Sefu'];
+const FEM = ['Nia', 'Zawadi', 'Amara', 'Jamila', 'Subira', 'Rehema', 'Dalila', 'Hasina'], MALE = ['Jabari', 'Tendai', 'Chane', 'Azizi', 'Bakari', 'Sefu'];
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const sizeOf = (c) => c.age < 1 ? lerp(0.36, 0.9, clamp(c.age, 0, 1)) : (c.male ? 0.94 : 1);
 export const young = () => P.lions.filter(l => l.child);
@@ -18,9 +18,11 @@ function mkCub(name, male, age, hp = 100) {
   const a = R() * TAU, c = { kind, A, S: A.S, x: P.den.x + Math.cos(a) * 3, z: P.den.z + Math.sin(a) * 3, y: 0, h: R() * TAU, speed: 0, st: 'rest', timer: 2 + R() * 6, hp, maxhp: 100, mode: 'rest', look: 0, tired: 0, cd: 0, i: 0, name, title: '', tx: 0, tz: 0, child: true, male, age };
   A.root.scale.setScalar(sizeOf(c)); return c;
 }
+// een naam die geen levende leeuw of welp al draagt
+function freeName(list, k) { const used = new Set(P.lions.concat(D.cubs).map(l => l.name)); for (let n = 0; n < list.length; n++) { const c = list[(k + n) % list.length]; if (!used.has(c)) return c; } return list[k % list.length]; }
 function litter() {
   const n = 2 + (R() < 0.5 ? 1 : 0), mother = P.lions.find(l => !l.child) || P.lions[0];
-  for (let i = 0; i < n; i++) { const male = i === 0 ? D.born % 2 === 0 : R() < 0.4; D.cubs.push(mkCub((male ? MALE : FEM)[(D.born + i) % (male ? MALE.length : FEM.length)], male, 0)); }
+  for (let i = 0; i < n; i++) { const male = i === 0 ? D.born % 2 === 0 : R() < 0.4; D.cubs.push(mkCub(freeName(male ? MALE : FEM, D.born + i), male, 0)); }
   D.born += n; emit('litter', (mother ? mother.name : 'Een leeuwin') + ' heeft ' + n + ' welpen gekregen');
 }
 // een jongeling loopt mee met de troep (zelfde gedrag als een leeuwin)

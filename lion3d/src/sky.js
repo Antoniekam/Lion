@@ -25,17 +25,17 @@ export function makeSky(scene, shadowSize) {
     S.dayF = day; S.duskF = dusk; S.elev = e;
     const isDay = e > -0.04;
     const b = isDay ? a : ((hour + (hour < 12 ? 24 : 0) - 18) / 12) * Math.PI;
-    S.dir.set(Math.cos(b) * 0.9, Math.max(0.2, Math.sin(b)), 0.42).normalize();
+    S.dir.set(Math.cos(b) * 0.9, Math.max(isDay ? 0.2 : 0.5, Math.sin(b)), 0.42).normalize();   // de maan staat nooit zo laag dat de vlakte zwart wordt
     if (isDay) { S.sunCol.copy(K.sunLo).lerp(K.sunHi, smooth(e / 0.45)); sun.intensity = 4.4 * smooth((e + 0.04) / 0.16); }
-    else { S.sunCol.copy(K.moon); sun.intensity = 0.75 * smooth((-e - 0.04) / 0.14); }
+    else { S.sunCol.copy(K.moon); sun.intensity = 1.2 * smooth((-e - 0.04) / 0.09); }
     sun.color.copy(S.sunCol);
     S.skyCol.copy(K.skyNight).lerp(K.skyDay, day).lerp(K.skyDusk, dusk * 0.6);
     hemi.color.copy(S.skyCol); hemi.groundColor.copy(K.gndNight).lerp(K.gndDay, day);
-    hemi.intensity = lerp(0.5, 0.78, day);
+    hemi.intensity = lerp(0.8, 0.78, day);
     tmp.copy(K.fogNight).lerp(K.fogDay, day).lerp(K.fogDusk, dusk * 0.75);
     scene.fog.color.copy(tmp); scene.background.copy(tmp);
     S.amb = lerp(0.16, 1, day);
-    S.exposure = lerp(1.25, 1.0, day);
+    S.exposure = lerp(1.5, 1.0, day);
     // schaduwkader volgt de camera, verspringt per hele texel (geen flikkering)
     const sc = sun.shadow.camera;
     if (sc.right !== range) { sc.left = -range; sc.right = range; sc.top = range; sc.bottom = -range; sc.near = 10; sc.far = 700; sc.updateProjectionMatrix(); }

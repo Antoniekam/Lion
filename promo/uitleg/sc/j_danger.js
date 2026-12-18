@@ -15,6 +15,6 @@
   G.hooks.drive = (inp) => { const f = V.f;
     if (f < b[1]) { const d = V.dist(el, p); if (p.health < 70) p.health = 70; if (el.st === 'charge' || f > b[1] - 75) { const a = Math.atan2(p.z - el.z, p.x - el.x) + 0.9; inp.mx = Math.cos(a); inp.mz = Math.sin(a); inp.sprint = true; } else if (el.st !== 'warn' || d > 15) V.pace(inp, el.x, el.z, 13, b[1] - 110, 4.4); return; }
     if (f < b[2]) { if (croc) V.go(inp, croc.x - 4, croc.z + cs.sg * 5, 0.7); if (p.health < 70) p.health = 70; return; }
-    if (pk) { const d = V.dist(pk.den, p), h = V.near(pk.list); if (p.health < 70) p.health = 70; if (!roar) { if (d > 13) V.go(inp, pk.den.x, pk.den.z, 0.95); if (pk.st === 'harass' && f > b[2] + 150) { roar = true; G.mod.roar = 4; inp.roarPressed = true; G.shake = 0.3; } } else if (pk.st === 'harass' && f % 20 === 0) { inp.roarPressed = true; G.mod.roar = 4; } } };
+    if (pk) { const d = V.dist(pk.den, p), h = V.near(pk.list); if (p.health < 70) p.health = 70; if (!roar) { if (d > 17) V.go(inp, pk.den.x, pk.den.z, 0.95); if (pk.st === 'harass' && f > b[2] + 170) { roar = true; G.mod.roar = 4; inp.roarPressed = true; G.shake = 0.3; } } else if (pk.st === 'harass' && f % 20 === 0) { inp.roarPressed = true; G.mod.roar = 4; } } };
   V.each = (f) => { if (f === 5) V.quiet(); };
 }

@@ -27,7 +27,7 @@
     const d = V.cards.find(c => f >= c.a && f < c.b);
     if (d) { const al = clamp(Math.min((f - d.a) / 12, (d.b - f) / 12), 0, 1); card.style.opacity = al; card.style.background = 'rgba(10,7,4,' + d.dim + ')'; card.children[0].textContent = d.p || ''; card.children[1].textContent = d.h1 || ''; card.children[2].innerHTML = d.small || ''; } else card.style.opacity = 0;
     fade.style.opacity = clamp(Math.max(1 - f / V.fadeIn, 1 - (V.n - 1 - f) / V.fadeOut), 0, 1);
-    const w = document.getElementById('who'); if (w && / · automatisch/.test(w.textContent)) w.textContent = w.textContent.replace(/ · automatisch: [^·]*/, '');
+    const w = document.getElementById('who'); if (w && !V.keepAuto && / · automatisch/.test(w.textContent)) w.textContent = w.textContent.replace(/ · automatisch: [^·]*/, '');
   };
   V.clear = (I) => { I.stalkToggle = I.leapPressed = I.actPressed = I.restToggle = I.followToggle = I.roarPressed = I.markPressed = I.dragPressed = false; };
   // logica zonder beeld vooruitspoelen

@@ -14,7 +14,7 @@ for i, s in enumerate(scenes):
     if i < len(scenes) - 1: vf.append(f'fade=t=out:st={n / FPS - 0.3:.3f}:d=0.3')
     p = f'{fr}/v_{s}.mp4'; parts.append(p)
     run(['ffmpeg', '-v', 'error', '-y', '-framerate', str(FPS), '-i', f'{fr}/f_{s}/%05d.jpg', '-vf', ','.join(vf) or 'null',
-         '-c:v', 'libx264', '-preset', 'medium', '-crf', '19', '-pix_fmt', 'yuv420p', '-r', str(FPS), p])
+         '-c:v', 'libx264', '-preset', 'slow', '-b:v', '5500k', '-maxrate', '9M', '-bufsize', '18M', '-pix_fmt', 'yuv420p', '-r', str(FPS), p])
 open(f'{fr}/list.txt', 'w').write(''.join(f"file '{os.path.abspath(p)}'\n" for p in parts))
 run(['ffmpeg', '-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', f'{fr}/list.txt', '-c', 'copy', f'{fr}/video.mp4'])
 json.dump({'offsets': off, 'total': t}, open(f'{fr}/offsets.json', 'w'), indent=1)

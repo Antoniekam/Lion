@@ -2,9 +2,9 @@
 (() => {
   const L = LION, G = L.G, P = L.P, W = L.W;
   const st = document.createElement('style');
-  st.textContent = `#vcap{position:fixed;left:50%;bottom:128px;transform:translateX(-50%);z-index:40;text-align:center;pointer-events:none;max-width:980px;opacity:0}
+  st.textContent = `#vcap{position:fixed;left:50%;bottom:128px;transform:translateX(-50%);z-index:40;text-align:center;pointer-events:none;max-width:630px;width:max-content;opacity:0}
   #vcap .l{font:600 13px/1 "Segoe UI",sans-serif;letter-spacing:.26em;text-transform:uppercase;color:#1a1208;background:linear-gradient(#f1d394,#d9aa55);display:inline-block;padding:6px 14px 5px;border-radius:5px 5px 0 0}
-  #vcap .t{font:400 27px/1.3 Georgia,serif;color:#fbf0d8;background:rgba(18,12,6,.82);border:1px solid rgba(232,194,122,.6);border-radius:10px;padding:12px 26px 14px;box-shadow:0 8px 30px rgba(0,0,0,.5);white-space:nowrap}
+  #vcap .t{font:400 27px/1.3 Georgia,serif;color:#fbf0d8;background:rgba(18,12,6,.93);border:1px solid rgba(232,194,122,.6);border-radius:10px;padding:12px 26px 14px;box-shadow:0 8px 30px rgba(0,0,0,.5)}
   #vcap kbd{font:700 21px/1.2 "Segoe UI",sans-serif;padding:3px 11px;margin:0 7px 0 4px;border:2px solid #e8c27a;border-radius:7px;color:#f6d58a;background:rgba(232,194,122,.12);vertical-align:2px;min-width:0}
   #vcard{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;background:rgba(10,7,4,.0);opacity:0;pointer-events:none}
   #vcard h1{font:400 76px/1.05 Georgia,serif;letter-spacing:.08em;margin:0;color:#fbf0d8;text-shadow:0 4px 30px rgba(0,0,0,.8)}

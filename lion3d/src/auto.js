@@ -24,6 +24,7 @@ export function autoStep(inp, dt) {
 function step0(inp, dt) {
   const p = G.player, A = AUTO; inp.mx = inp.mz = 0; inp.sprint = false; A.t += dt;
   if (G.dead || !G.started) return;
+  if (G.grip) { inp.bite = true; A.note = 'keelbeet'; return; }
   // ---------- duel ----------
   if (P.duel) {
     const D = P.duel, k = D.foe, d = dist(k, p), th = Math.atan2(p.z - k.z, p.x - k.x); A.note = 'duel'; stalk(inp, false);

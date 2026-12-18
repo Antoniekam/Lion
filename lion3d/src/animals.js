@@ -414,8 +414,8 @@ export function animate(A, dt, st) {
   A.t += dt;
   const k = 1 - Math.exp(-dt * 7);
   const mode = st.mode;
-  const tc = mode === 'stalk' ? 1 : 0, tl = mode === 'rest' ? 1 : 0, ts = mode === 'dead' ? 1 : 0;
-  A.crouch = lerp(A.crouch, tc, k); A.lie = lerp(A.lie, tl, 1 - Math.exp(-dt * 3)); A.side = lerp(A.side, ts, 1 - Math.exp(-dt * 5));
+  const tc = mode === 'stalk' ? 1 : 0, tl = mode === 'rest' ? 1 : 0, ts = mode === 'dead' || mode === 'thrash' ? 1 : 0, thr = mode === 'thrash' ? (st.thrash || 0) : 0, sag = st.sag || 0;
+  A.crouch = lerp(A.crouch, tc, k); A.lie = lerp(A.lie, tl, 1 - Math.exp(-dt * 3)); A.side = lerp(A.side, ts, 1 - Math.exp(-dt * (mode === 'thrash' ? 7 : 5)));
   const runF = smooth((sp - S.walk * 1.6) / (S.run * 0.45)); A.runF = lerp(A.runF, runF, k);
   const stride = lerp(S.stride[0], S.stride[1], A.runF) * (1 - 0.25 * A.crouch);
   A.phase = (A.phase + (sp / stride) * dt) % 1;
@@ -440,6 +440,8 @@ export function animate(A, dt, st) {
     // liggen
     if (lieK > 0.001) { hip = lerp(hip, L.front ? 1.38 : 1.25, lieK); knee = lerp(knee, L.front ? -0.15 : -2.2, lieK); }
     if (sideK > 0.001) { hip = lerp(hip, L.front ? 0.5 : 0.2, sideK); knee = lerp(knee, L.front ? -0.4 : -0.8, sideK); }
+    if (thr > 0) { const w = A.t * 15 + (L.front ? 0 : 2.2) + L.side * 1.4; hip += Math.sin(w) * 0.8 * thr * sideK; knee -= (0.5 + 0.5 * Math.sin(w + 1.1)) * 1.0 * thr * sideK; }
+    if (sag > 0 && !L.front) { hip += 0.5 * sag; knee -= 0.9 * sag; }
     L.hip.rotation.z = hip; L.knee.rotation.z = knee;
     if (A.pounce > 0) { L.hip.rotation.z = L.front ? 1.1 : -0.7; L.knee.rotation.z = L.front ? -0.3 : -0.3; }
   }
@@ -447,17 +449,18 @@ export function animate(A, dt, st) {
   const bob = moving * (lerp(0.012, 0.07, rf) * Math.abs(Math.sin(P * TAU * (rf > 0.5 ? 1 : 2))));
   const breathe = Math.sin(A.t * 1.6) * 0.006;
   const lieDrop = legLen - Math.min(S.bellyH, S.chestH) * 0.9;
-  A.body.position.y = bob + breathe - A.crouch * legLen * 0.3 - lieK * lieDrop * 0.86 - sideK * (S.hp - S.hipW * 0.9);
+  A.body.position.y = bob + breathe - A.crouch * legLen * 0.3 - lieK * lieDrop * 0.86 + sideK * (globalThis.SIDEY ?? (Math.max(S.bellyW, S.chestW) * 0.92 - (S.hp - S.bellyH) * 0.12));
   A.body.rotation.z = moving * rf * Math.sin(P * TAU + 0.6) * 0.085 + (A.pounce > 0 ? 0.25 : 0);
-  A.body.rotation.x = sideK * 1.45;
+  A.body.rotation.x = sideK * 1.45 + Math.sin(A.t * 11) * 0.13 * thr;
+  if (sag > 0) { A.body.rotation.z -= 0.16 * sag; A.body.position.y -= 0.12 * sag * legLen; A.body.rotation.x += Math.sin(A.t * 9) * 0.1 * sag; }
   // nek en kop
   let hp = 0;
-  if (mode === 'eat' || mode === 'drink') hp = 1; else if (mode === 'stalk') hp = 0.38; else if (mode === 'rest') hp = 0.12; else if (mode === 'dead') hp = 0.5; else if (mode === 'graze') hp = 1;
+  if (mode === 'eat' || mode === 'drink') hp = 1; else if (mode === 'stalk') hp = 0.38; else if (mode === 'rest') hp = 0.12; else if (mode === 'dead' || mode === 'thrash') hp = 0.5; else if (mode === 'graze') hp = 1;
   A.headPitch = lerp(A.headPitch, hp, 1 - Math.exp(-dt * 4));
   const hoof = !!S.hoof;
   const low = hoof ? -1.15 : -0.75;   // nekhoek met kop bij de grond
   const nod = (mode === 'eat' ? Math.sin(A.t * 6) * 0.06 : 0) + moving * Math.sin(P * TAU * 2) * 0.03 * (1 - rf);
-  const nr = lerp(A.neckRest - rf * (hoof ? 0.35 : 0.2), low, A.headPitch) + nod;
+  const nr = lerp(A.neckRest - rf * (hoof ? 0.35 : 0.2), low, A.headPitch) + nod + thr * (0.3 + 0.3 * Math.sin(A.t * 8));
   A.neck.rotation.z = nr;
   A.head.rotation.z = -nr * (hoof ? 0.55 : 0.8) - A.headPitch * (hoof ? 0.15 : 0.25);
   A.headYaw = lerp(A.headYaw, clamp(st.lookYaw || 0, -1.1, 1.1), 1 - Math.exp(-dt * 5));
@@ -468,4 +471,47 @@ export function animate(A, dt, st) {
   const ef = Math.max(0, Math.sin(A.t * 0.9 + 2) - 0.93) * 6;
   A.earL.rotation.y = ef; A.earR.rotation.y = -ef * 0.7;
   if (A.pounce > 0) A.pounce -= dt;
+}
+
+// ---------- wonden en het opengereten karkas ----------
+// Een gevangen prooi krijgt klauwhalen op de flank en een keelwond. Bij het eten gaat de buik open,
+// daarna komen de ribben bloot en blijft er een geraamte met resten over. stage: 0 vers, 1 open, 2 ribben, 3 geraamte.
+const RED = [0.42, 0.03, 0.02], DRED = [0.2, 0.012, 0.01], BONE = [0.86, 0.8, 0.68], GUT = [0.66, 0.36, 0.34];
+export function addGore(A) {
+  if (A.gore || A.cat || !A.body) return A.gore || null;
+  const S = A.S, m = matFor('gore', { roughness: 0.32 }), zs = -1;   // de zijde die boven ligt als het dier op zijn zij valt
+  const hipX = -S.L / 2, shX = S.L / 2, topH = S.hp + 0.03, topS = S.sh + 0.06, hipC = topH - S.hipH, shC = topS - S.chestH, midC = lerp(topH, topS, 0.5) - 0.02 - S.bellyH;
+  const mk = (parent, geos) => { const me = new THREE.Mesh(mergeGeometries(geos.map(g => g.index ? g.toNonIndexed() : g)), m); me.castShadow = true; me.visible = false; parent.add(me); return me; };
+  const g = A.gore = { stage: -1 };
+  // klauwhalen op de bil en de flank
+  const cl = []; for (let i = 0; i < 4; i++) { const b = blob(0, 0, 0, 0.016, S.hipH * 0.42, 0.012, i % 2 ? RED : DRED, 6); b.rotateZ(0.5); b.translate(hipX + 0.02 + i * 0.055, hipC + S.hipH * 0.25, zs * S.hipW * (0.93 - 0.02 * Math.abs(i - 1.5))); cl.push(b); }
+  for (let i = 0; i < 3; i++) { const b = blob(0, 0, 0, 0.014, S.bellyH * 0.35, 0.01, RED, 6); b.rotateZ(0.9); b.translate(-0.12 + i * 0.05, midC + S.bellyH * 0.35, zs * S.bellyW * 0.95); cl.push(b); }
+  g.claw = mk(A.body, cl);
+  // keelwond
+  const nr = S.neckR1, nl = S.neckLen;
+  g.throat = mk(A.neck, [blob(nl * 0.62, -nr * 0.7, zs * nr * 0.35, nr * 0.75, nr * 0.5, nr * 0.7, RED, 8), blob(nl * 0.7, -nr * 0.85, zs * nr * 0.1, nr * 0.45, nr * 0.35, nr * 0.5, DRED, 8), blob(nl * 0.45, -nr * 0.6, zs * nr * 0.6, nr * 0.5, nr * 0.3, nr * 0.4, RED, 8)]);
+  // open buik met ingewanden
+  const bw = S.bellyW, bh = S.bellyH, L = S.L;
+  const op = [blob(-L * 0.06, midC - bh * 0.2, zs * bw * 0.42, L * 0.33, bh * 0.8, bw * 0.64, RED, 12), blob(-L * 0.04, midC - bh * 0.3, zs * bw * 0.62, L * 0.22, bh * 0.52, bw * 0.47, DRED, 10), blob(L * 0.1, midC + bh * 0.1, zs * bw * 0.6, L * 0.1, bh * 0.3, bw * 0.47, mix3(RED, BONE, 0.25), 8)];
+  for (let i = 0; i < 4; i++) op.push(tube([[-L * 0.2 + i * 0.09, midC - bh * 0.7, zs * bw * 0.5], [-L * 0.14 + i * 0.1, midC - bh * 1.15, zs * bw * (0.2 + 0.2 * (i % 2))], [-L * 0.02 + i * 0.07, midC - bh * 1.3, zs * bw * 0.45], [L * 0.05 + i * 0.05, midC - bh * 0.95, zs * bw * 0.7]], 0.03 + bw * 0.07, i % 2 ? GUT : mix3(GUT, RED, 0.5), 10));
+  g.open = mk(A.body, op);
+  // ribben, ruggengraat en resten
+  const rb = []; const n = 7;
+  for (let i = 0; i < n; i++) {
+    const t = i / (n - 1), x = lerp(-L * 0.08, shX - 0.06, t), cy = lerp(midC, shC, t), w = lerp(S.bellyW, S.chestW, t) * 0.96, h = lerp(S.bellyH, S.chestH, t) * 0.98;
+    const tg = new THREE.TorusGeometry(1, 0.05, 5, 12, Math.PI * 1.15); tg.rotateZ(-Math.PI * 0.62); tg.rotateY(Math.PI / 2); tg.scale(1, h, w); tg.translate(x, cy, 0);
+    const k = tg.attributes.position.count, c = new Float32Array(k * 3), col = mix3(BONE, RED, 0.25 + 0.2 * (i % 2)); for (let j = 0; j < k; j++) { c[j * 3] = lin(col[0]); c[j * 3 + 1] = lin(col[1]); c[j * 3 + 2] = lin(col[2]); } tg.setAttribute('color', new THREE.BufferAttribute(c, 3)); rb.push(tg);
+  }
+  rb.push(tube([[hipX, hipC + S.hipH * 0.75, 0], [0, midC + S.bellyH * 0.85, 0], [shX, shC + S.chestH * 0.8, 0]], 0.035 + S.chestW * 0.06, mix3(BONE, RED, 0.3), 8));
+  g.ribs = mk(A.body, rb);
+  g.rest = mk(A.body, [blob(L * 0.12, lerp(midC, shC, 0.6), 0, L * 0.26, S.chestH * 0.5, S.chestW * 0.5, DRED, 10), blob(hipX + 0.08, hipC, 0, S.hipW * 0.8, S.hipH * 0.7, S.hipW * 0.6, mix3(RED, DRED, 0.5), 10), blob(-L * 0.1, midC - bh * 0.6, zs * bw * 0.3, L * 0.2, bh * 0.3, bw * 0.4, RED, 8)]);
+  g.torso = A.body.children.find(o => o.isMesh);
+  return g;
+}
+export function setGore(A, o) {
+  const g = addGore(A); if (!g) return;
+  g.claw.visible = !!o.claw; g.throat.visible = !!o.throat;
+  const st = o.stage || 0; if (st === g.stage) return; g.stage = st;
+  g.open.visible = st >= 1 && st < 3; g.ribs.visible = st >= 2; g.rest.visible = st >= 3; if (g.torso) g.torso.visible = st < 3;
+  if (st >= 2) { g.claw.visible = false; }
 }

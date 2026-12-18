@@ -52,6 +52,9 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
 #b-en b{background:linear-gradient(90deg,#6f9a3a,#b7d86a)}
 #center{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:10px}
 #hint{padding:8px 16px;font-size:15px;display:none;position:static}
+#grip{position:static;display:none;padding:10px 18px 9px;width:360px;font-size:15px;text-align:center;border-color:rgba(232,194,122,.7)}#grip.warn{border-color:#ff6b4a}
+#grip .gr{display:grid;grid-template-columns:60px 1fr;gap:10px;align-items:center;font-size:11.5px;letter-spacing:.1em;text-transform:uppercase;margin-top:7px;text-align:left}
+#grip .gr i{display:block;height:9px;border-radius:5px;background:rgba(255,255,255,.14);overflow:hidden}#grip .gr b{display:block;height:100%;border-radius:5px}#gripA{background:linear-gradient(90deg,#b9772a,#f0c76a)}#gripB{background:linear-gradient(90deg,#8a1410,#d8382c)}
 kbd{display:inline-block;min-width:24px;padding:2px 7px;margin-right:8px;border:1px solid var(--gold);border-radius:5px;font:600 13px/1.3 inherit;color:var(--gold);text-align:center}
 #stance{position:static;padding:8px 16px;display:flex;gap:14px;align-items:center;font-size:13px;letter-spacing:.1em;text-transform:uppercase}
 #eye{width:150px;height:8px;border-radius:4px;background:rgba(255,255,255,.14);overflow:hidden}
@@ -125,10 +128,11 @@ button.go:hover{filter:brightness(1.08)}
   <div id="mini" class="panel"><canvas id="miniB" width="176" height="176"></canvas><canvas id="miniO" width="352" height="352"></canvas></div>
   <div id="center">
     <div id="heat" class="panel">Middaghitte: zoek schaduw</div>
+    <div id="grip" class="panel"><div id="gripT"></div><div class="gr"><span>Greep</span><i><b id="gripA"></b></i></div><div class="gr"><span>Prooi</span><i><b id="gripB"></b></i></div></div>
     <div id="hint" class="panel"></div>
     <div id="stance" class="panel"><span id="stanceTxt">Lopen</span><div id="eye"><b></b></div><span id="stealthTxt">Onopgemerkt</span></div>
   </div>
-  <div id="keys" class="panel"><span><kbd>pijltjes</kbd>lopen</span><span><kbd>Shift</kbd>sprint</span><span><kbd>C</kbd>sluipen</span><span><kbd>Spatie</kbd>sprong</span><span><kbd>E</kbd>of<kbd style="margin-left:4px">Enter</kbd>eten, drinken</span><span><kbd>Z</kbd>rusten</span><span><kbd>R</kbd>brul</span><span><kbd>F</kbd>troep</span><span><kbd>T</kbd>markeren</span><span><kbd>H</kbd>hol</span><span><kbd>Y</kbd>kaart</span><span><kbd>A</kbd><kbd>D</kbd>camera</span><span><kbd>W</kbd><kbd>S</kbd>zoom</span><span><kbd>I</kbd>hulp en alle toetsen</span></div>
+  <div id="keys" class="panel"><span><kbd>pijltjes</kbd>lopen</span><span><kbd>Shift</kbd>sprint</span><span><kbd>C</kbd>sluipen</span><span><kbd>Spatie</kbd>sprong</span><span><kbd>E</kbd>of<kbd style="margin-left:4px">Enter</kbd>eten, drinken</span><span><kbd>Z</kbd>rusten</span><span><kbd>R</kbd>brul</span><span><kbd>F</kbd>troep</span><span><kbd>T</kbd>markeren</span><span><kbd>H</kbd>hol</span><span><kbd>Y</kbd>kaart</span><span><kbd>A</kbd><kbd>D</kbd>camera</span><span><kbd>Q</kbd><span id="kcam" style="margin:0">camera vast</span></span><span><kbd>W</kbd><kbd>S</kbd>zoom</span><span><kbd>I</kbd>hulp en alle toetsen</span></div>
   <div id="duel" class="panel"><div class="row" id="dp"><span>Jij</span><i><b></b></i></div><div class="row" id="dk"><span>Koning</span><i><b></b></i></div></div>
   <div id="ptrs"></div>
   <div id="banner"><div class="b"></div><div class="a"></div></div>

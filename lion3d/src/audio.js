@@ -49,4 +49,12 @@ export const sfx = {
   chapter: () => { [392, 523, 659, 784].forEach((f, i) => setTimeout(() => tone(f, f, 0.5, 0.16, 'triangle'), i * 160)); },
   spotted: () => tone(880, 660, 0.18, 0.1, 'square'),
   step: (v) => noise(0.07, 180, 90, 0.05 * v, 0.7),
+  // de jacht: inslag van de klauwen, val, gesmoorde kreet van de prooi, grommen, scheuren
+  grab: () => { tone(120, 38, 0.3, 0.6); noise(0.22, 700, 120, 0.5, 0.7); noise(0.12, 2600, 900, 0.18, 1.2); },
+  fall: () => { tone(80, 30, 0.45, 0.7); noise(0.5, 240, 60, 0.55, 0.5); },
+  thrash: (k = 1) => { for (let i = 0; i < 3; i++) setTimeout(() => noise(0.12, 260, 90, 0.3 * (0.4 + k), 0.6), i * 110); },
+  bleat: (S, k = 1) => { const f = (S.meat || 80) < 70 ? 620 : S.head === 'paard' ? 480 : 260, d = 0.35 + 0.3 * k; tone(f * 1.15, f * 0.7, d, 0.16 * (0.4 + 0.6 * k), 'sawtooth'); tone(f * 1.72, f * 1.0, d * 0.8, 0.06 * k, 'square'); noise(d, f * 2, f, 0.08 * k, 2); },
+  growl: () => { tone(74, 58, 0.8, 0.22, 'sawtooth'); tone(111, 86, 0.7, 0.1, 'sawtooth'); noise(0.8, 180, 110, 0.2, 1.5); },
+  tear: () => { noise(0.16, 900, 250, 0.16, 0.9); setTimeout(() => noise(0.1, 500, 160, 0.14, 0.8), 150); },
+  kill: () => { tone(110, 36, 0.5, 0.5); noise(0.3, 260, 70, 0.4, 0.6); },
 };

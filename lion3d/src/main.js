@@ -31,6 +31,8 @@ import { initHud, updateHud, banner, setWind } from './hud.js';
 import { initAudio, ambience, sfx, setMute } from './audio.js';
 import { clamp, lerp, smooth } from './util.js';
 import { loadCat } from './cat.js';
+import { GO, initGore, updateGore, goreEvent } from './gore.js';
+import { angDiff } from './util.js';
 
 const $ = (id) => document.getElementById(id);
 const qs = new URLSearchParams(location.search);
@@ -60,7 +62,7 @@ const grass = makeGrass(Q.grass, Q.blades, heightT, terrain.tintT); scene.add(gr
 const flora = makeFlora(tex.rock); scene.add(flora.group);
 const sky = makeSky(scene, Q.shadow);
 try { await loadCat('models/lion.glb', QUAL === 'low'); } catch (e) { console.warn('leeuwmodel niet geladen, de ingebouwde leeuw wordt gebruikt', e); }
-initGame(scene); initPride(scene); initHud();
+initGame(scene); initPride(scene); initHud(); initGore(scene); GO.flat = grass.U.uFlat.value;
 
 // stof en zwevende pluisjes
 const dustTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,0.9)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
@@ -154,26 +156,35 @@ function resize() {
 window.addEventListener('resize', resize); resize(); buildComposer(); resize();
 
 // ---------- camera ----------
-const cam = { yaw: -0.9, pitch: 0.74, dist: 21, tdist: 21, tyaw: -0.9, tpitch: 0.74, x: W.spawn.x, y: 0, z: W.spawn.z };
+const cam = { yaw: -0.9, pitch: 0.74, dist: 21, tdist: 21, tyaw: -0.9, tpitch: 0.74, x: W.spawn.x, y: 0, z: W.spawn.z, fix: localStorage.getItem('lion3d-cam') === 'fix', fdist: 8.5, fov: 30, kc: 0 };
 const focus = new THREE.Vector3();
+// Twee standen: vrij (van bovenaf, draaien met A en D) en vast achter de leeuw (toets Q): de camera volgt dan de kijkrichting van de leeuw.
+// Tijdens de worsteling met een prooi komt de camera dichtbij en laag.
 function updateCamera(dt, title) {
-  const p = G.player;
+  const p = G.player, g = G.grip, fix = cam.fix && !title && !P.duel;
   if (title) cam.tyaw += dt * 0.05;
-  cam.yaw = lerp(cam.yaw, cam.tyaw, 1 - Math.exp(-dt * 8)); cam.pitch = lerp(cam.pitch, cam.tpitch, 1 - Math.exp(-dt * 8)); cam.dist = lerp(cam.dist, cam.tdist, 1 - Math.exp(-dt * 6));
-  const la = 0.32, k = 1 - Math.exp(-dt * 5.5);
-  cam.x = lerp(cam.x, p.x + p.vx * la, k); cam.z = lerp(cam.z, p.z + p.vz * la, k); cam.y = lerp(cam.y, p.y + 0.8, k);
+  cam.kc = lerp(cam.kc, g ? 1 : 0, 1 - Math.exp(-dt * (g ? 4 : 1.6)));
+  if (fix && !g && (p.speed > 0.6 || p.leap)) cam.tyaw += angDiff(cam.tyaw, p.h + Math.PI) * (1 - Math.exp(-dt * (p.speed > 7 ? 3.4 : 2.4)));
+  let tp = fix ? 0.25 : cam.tpitch, td = fix ? cam.fdist : cam.tdist, tf = fix ? 46 : 30, up = fix ? 1.55 : 0.8;
+  if (cam.kc > 0.01) { tp = lerp(tp, fix ? 0.3 : 0.5, cam.kc); td = lerp(td, Math.min(td, fix ? 7.5 : 11.5), cam.kc); up = lerp(up, 0.9, cam.kc); }
+  cam.yaw = lerp(cam.yaw, cam.tyaw, 1 - Math.exp(-dt * 8)); cam.pitch = lerp(cam.pitch, tp, 1 - Math.exp(-dt * (fix ? 4 : 8))); cam.dist = lerp(cam.dist, td, 1 - Math.exp(-dt * (g ? 3.5 : 6)));
+  if (Math.abs(cam.fov - tf) > 0.05) { cam.fov = lerp(cam.fov, tf, 1 - Math.exp(-dt * 4)); camera.fov = cam.fov; camera.updateProjectionMatrix(); }
+  const la = fix ? 0.12 : 0.32, k = 1 - Math.exp(-dt * (fix ? 9 : 5.5));
+  let fxp = p.x + p.vx * la, fzp = p.z + p.vz * la; if (g) { fxp = lerp(p.x, g.q.x, 0.5); fzp = lerp(p.z, g.q.z, 0.5); }
+  cam.x = lerp(cam.x, fxp, k); cam.z = lerp(cam.z, fzp, k); cam.y = lerp(cam.y, p.y + up, k);
   focus.set(cam.x, cam.y, cam.z);
   const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
   let sx = 0, sy = 0; if (G.shake > 0) { sx = (Math.random() - 0.5) * G.shake * 0.5; sy = (Math.random() - 0.5) * G.shake * 0.5; }
   camera.position.set(cam.x + Math.cos(cam.yaw) * cp * cam.dist + sx, cam.y + sp * cam.dist + sy, cam.z + Math.sin(cam.yaw) * cp * cam.dist);
-  const gy = W.heightAt(camera.position.x, camera.position.z) + 1.5; if (camera.position.y < gy) camera.position.y = gy;
+  const gy = W.heightAt(camera.position.x, camera.position.z) + (fix ? 1.0 : 1.5); if (camera.position.y < gy) camera.position.y = gy;
   camera.lookAt(focus);
 }
+function setCamFix(v) { cam.fix = v; try { localStorage.setItem('lion3d-cam', v ? 'fix' : 'vrij'); } catch (e) { } if (v) cam.tyaw = cam.yaw + angDiff(cam.yaw, G.player.h + Math.PI); $('kcam').textContent = v ? 'camera vrij' : 'camera vast'; }
 const _v = new THREE.Vector3();
 function project(x, y, z) { _v.set(x, y, z).project(camera); if (_v.z > 1 || Math.abs(_v.x) > 1.1 || Math.abs(_v.y) > 1.1) return null; return { x: (_v.x * 0.5 + 0.5) * window.innerWidth, y: (-_v.y * 0.5 + 0.5) * window.innerHeight }; }
 
 // ---------- invoer ----------
-const keys = {}, inp = { mx: 0, mz: 0, sprint: false, stalkToggle: false, leapPressed: false, actPressed: false, restToggle: false, followToggle: false, roarPressed: false, markPressed: false, dragPressed: false };
+const keys = {}, inp = { mx: 0, mz: 0, sprint: false, stalkToggle: false, leapPressed: false, actPressed: false, restToggle: false, followToggle: false, roarPressed: false, markPressed: false, dragPressed: false, bite: false };
 let paused = false, photo = false, mouseMove = false, rdrag = false, mouse = { x: 0, y: 0 }, lastM = { x: 0, y: 0 };
 window.addEventListener('keydown', (e) => {
   if (e.repeat) { if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault(); return; }
@@ -199,6 +210,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyB') command('wait');
   if (e.code === 'KeyO') practice();
   if (e.code === 'KeyK') { save(); banner('', 'Spel opgeslagen', 2); }
+  if (e.code === 'KeyQ') { setCamFix(!cam.fix); banner('', cam.fix ? 'Camera vast achter je leeuw (Q = weer vrij)' : 'Camera vrij (Q = vast achter je leeuw)', 2.5); }
   if (e.code === 'KeyV') { G.scentMode = !G.scentMode; banner('', G.scentMode ? 'Geurmodus aan: je ziet waar kuddes, aas en roofdieren zijn' : 'Geurmodus uit', 2.5); }
   if (e.code === 'KeyU') { AUTO.on = !AUTO.on; AUTO.herd = null; banner('', AUTO.on ? 'Automatische piloot aan: je leeuw zorgt voor zichzelf (U = uit)' : 'Automatische piloot uit', 3); }
   if (e.code === 'Equal' || e.code === 'NumpadAdd') { G.speedK = Math.min(4, G.speedK * 2); banner('', 'Tijd ' + G.speedK + '× zo snel', 1.5); }
@@ -224,7 +236,7 @@ window.addEventListener('mousemove', (e) => {
   if (rdrag) { cam.tyaw += (e.clientX - lastM.x) * 0.006; cam.tpitch = clamp(cam.tpitch + (e.clientY - lastM.y) * 0.004, 0.5, 1.2); }
   lastM.x = e.clientX; lastM.y = e.clientY;
 });
-canvas.addEventListener('wheel', (e) => { cam.tdist = clamp(cam.tdist * (e.deltaY > 0 ? 1.12 : 0.89), 10, 85); e.preventDefault(); }, { passive: false });
+canvas.addEventListener('wheel', (e) => { if (cam.fix) cam.fdist = clamp(cam.fdist * (e.deltaY > 0 ? 1.12 : 0.89), 5, 22); else cam.tdist = clamp(cam.tdist * (e.deltaY > 0 ? 1.12 : 0.89), 10, 85); e.preventDefault(); }, { passive: false });
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 function groundUnderMouse() {
   ndc.set((mouse.x / window.innerWidth) * 2 - 1, -(mouse.y / window.innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera);
@@ -236,19 +248,26 @@ function readInput(dt) {
   let f = 0, s = 0;
   if (keys.ArrowUp) f += 1; if (keys.ArrowDown) f -= 1; if (keys.ArrowRight) s += 1; if (keys.ArrowLeft) s -= 1;
   if (keys.KeyA) cam.tyaw += dt * 1.7; if (keys.KeyD) cam.tyaw -= dt * 1.7;
-  if (keys.KeyW) cam.tdist = clamp(cam.tdist * (1 - dt * 1.2), 10, 85); if (keys.KeyS) cam.tdist = clamp(cam.tdist * (1 + dt * 1.2), 10, 85);
+  if (cam.fix) { if (keys.KeyW) cam.fdist = clamp(cam.fdist * (1 - dt * 1.2), 5, 22); if (keys.KeyS) cam.fdist = clamp(cam.fdist * (1 + dt * 1.2), 5, 22); }
+  else { if (keys.KeyW) cam.tdist = clamp(cam.tdist * (1 - dt * 1.2), 10, 85); if (keys.KeyS) cam.tdist = clamp(cam.tdist * (1 + dt * 1.2), 10, 85); }
   // vooruit = van de camera af
   const fx = -Math.cos(cam.yaw), fz = -Math.sin(cam.yaw), rx = -fz, rz = fx;
   inp.mx = fx * f + rx * s; inp.mz = fz * f + rz * s;
   if (mouseMove && !f && !s) { const g = groundUnderMouse(); if (g) { const dx = g.x - G.player.x, dz = g.z - G.player.z, d = Math.hypot(dx, dz); if (d > 0.8) { const k = Math.min(1, d / 3); inp.mx = dx / d * k; inp.mz = dz / d * k; } } }
   inp.sprint = !!(keys.ShiftLeft || keys.ShiftRight);
+  inp.bite = !!(keys.Space || keys.KeyE || keys.Enter || keys.NumpadEnter);
 }
 
 // ---------- gebeurtenissen ----------
 function handleEvents() {
   for (const e of G.events) {
     if (G.hooks.hero) G.hooks.hero(e); if (G.hooks.life) G.hooks.life(e); if (G.hooks.rule) G.hooks.rule(e);
-    if (e.type === 'kill') { const sc = heroKill(e); banner(e.by ? 'De troep jaagt mee' : sc && sc.b.length ? sc.b.join(' · ') : 'Prooi gevangen', e.text + (sc ? '  ' + '★'.repeat(sc.stars) : '')); sfx.hit(); onKill(e); if (!e.by) for (const l of P.lions) l.tired = Math.max(l.tired, 25); save(); }
+    goreEvent(e);
+    if (e.type === 'grab') { sfx.grab(); sfx.bleat(e.q.S, 1); const P0 = G.player; for (let i = 0; i < 6; i++) puff(e.q.x + (Math.random() - 0.5) * 2, P0.y + 0.2, e.q.z + (Math.random() - 0.5) * 2, 1.4, 1.2); continue; }
+    if (e.type === 'fall') { sfx.fall(); for (let i = 0; i < 12; i++) puff(e.q.x + (Math.random() - 0.5) * 3, e.q.y + 0.2, e.q.z + (Math.random() - 0.5) * 3, 1.8, 1.5); continue; }
+    if (e.type === 'thrash') { sfx.thrash(e.k); if (e.k > 0.3 && Math.random() < 0.7) sfx.bleat(e.q.S, e.k); for (let i = 0; i < 3; i++) puff(e.q.x + (Math.random() - 0.5) * 2, e.q.y + 0.2, e.q.z + (Math.random() - 0.5) * 2, 1.1, 0.9); continue; }
+    if (e.type === 'claw') { sfx.grab(); continue; }
+    if (e.type === 'kill') { const sc = heroKill(e); banner(e.by ? 'De troep jaagt mee' : sc && sc.b.length ? sc.b.join(' · ') : 'Prooi gevangen', e.text + (sc ? '  ' + '★'.repeat(sc.stars) : '')); sfx.kill(); onKill(e); if (!e.by) for (const l of P.lions) l.tired = Math.max(l.tired, 25); save(); }
     else if (e.type === 'chapterStart') { banner('Hoofdstuk ' + e.n, e.text, 4.5); save(); }
     else if (e.type === 'duel') { banner('Duel', e.text, 3); sfx.roar(); }
     else if (e.type === 'crown') { banner('Overwinning', e.text, 6); sfx.chapter(); setTimeout(() => sfx.roar(), 900); save(); }
@@ -339,7 +358,7 @@ document.querySelectorAll('#title .df a').forEach(a => { a.classList.toggle('on'
 document.querySelectorAll('#title .q a[data-q]').forEach(a => { a.classList.toggle('on', a.dataset.q === QUAL); a.addEventListener('click', () => { localStorage.setItem('lion3d-q', a.dataset.q); location.search = '?q=' + a.dataset.q; }); });
 
 // ---------- hoofdlus ----------
-let fpsNow = 60; let last = performance.now(), T = 0, stepT = 0, fpsAcc = 0, fpsN = 0, lowT = 0;
+let growlT = 0; let fpsNow = 60; let last = performance.now(), T = 0, stepT = 0, fpsAcc = 0, fpsN = 0, lowT = 0;
 function frame(dt) {
   readInput(dt);
   const sdt = dt * (G.slow > 0 ? 0.3 : 1);
@@ -364,6 +383,8 @@ function frame(dt) {
       if (p.inWater && p.speed > 1.5) puff(p.x, 0.1, p.z, 0.7, 0.5, 0xdfe8e8);
       for (const q of G.prey) if (q.vis && q.speed > 8 && Math.random() < 0.35) puff(q.x, q.y + 0.15, q.z, 1.1, 1.1);
     }
+    updateGore(sdt, focus);
+    { const g = G.grip; growlT -= dt; if (g && g.holding && growlT <= 0) { growlT = 0.9 + Math.random() * 0.5; sfx.growl(); } if (p.act === 'eat' && growlT <= 0) { growlT = 0.5 + Math.random() * 0.7; sfx.tear(); } }
     for (const d of dust) if (d.life > 0) { d.life -= sdt; const k = 1 - d.life / d.max; d.s.position.x += d.vx * sdt; d.s.position.y += d.vy * sdt; d.s.position.z += d.vz * sdt; d.s.scale.setScalar(d.size * (0.6 + k * 2.2)); d.s.material.opacity = (1 - k) * 0.38 * (0.25 + 0.75 * sky.dayF); if (d.life <= 0) d.s.visible = false; }
   }
   updateCamera(dt, !G.started);
@@ -384,7 +405,7 @@ function frame(dt) {
   for (const q of G.pointers) { const dx = q.x - cam.x, dz = q.z - cam.z, d = Math.hypot(dx, dz) || 1, fx = -Math.cos(cam.yaw), fz = -Math.sin(cam.yaw); const sx = (dx * -fz + dz * fx) / d, sy = -(dx * fx + dz * fz) / d, rad = Math.min(window.innerWidth, window.innerHeight) * (q.prey ? 0.27 : 0.36); q.sx = window.innerWidth / 2 + sx * rad; q.sy = window.innerHeight / 2 + sy * rad; q.deg = Math.atan2(sx, -sy) * 180 / Math.PI; q.d = Math.hypot(q.x - G.player.x, q.z - G.player.z); }
   miniT -= dt; if (miniT <= 0 && G.started && !photo) { miniT = 0.2; drawMini(); }
   if (!photo && G.started) { updateHud(dt, project); setWind((Math.atan2(G.wind.z, G.wind.x) - (cam.yaw + Math.PI)) * 180 / Math.PI + 90); }
-  composer.render();
+  if (!window.LION || !window.LION.noRender) composer.render();
 }
 function loop(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
@@ -394,8 +415,8 @@ function loop(now) {
   if (fpsAcc > 2) { const fps = fpsN / fpsAcc; fpsNow = fps; window.LION.fps = fps; fpsAcc = 0; fpsN = 0; if (fps < 28) lowT++; else lowT = 0; if (lowT >= 2) { lowT = 0; const gi = grass.mesh.geometry; if (gi.instanceCount > 20000) gi.instanceCount = Math.max(20000, gi.instanceCount * 0.75 | 0); else if (renderer.getPixelRatio() > 1) { renderer.setPixelRatio(1); resize(); } } }
   requestAnimationFrame(loop);
 }
-initDenUI($('den'));
-window.LION = { H, RU, AUTO, autoStep, command, practice, handleEvents, setOverlay, drawMini, F, makeAnimal, SPECIES, place, G, W, P, RL, D, V, SE, TR, DN, L, X, startFire, takeDown, toggleDen, onKill, animate, cam, frame, update, save, load, setChapter, start, inp, keys, sky, renderer, scene, camera, THREE, setPaused: (v) => { paused = v; } };
+initDenUI($('den')); $('kcam').textContent = cam.fix ? 'camera vrij' : 'camera vast';
+window.LION = { H, RU, AUTO, autoStep, command, practice, handleEvents, setOverlay, drawMini, F, makeAnimal, SPECIES, place, G, W, P, RL, D, V, SE, TR, DN, L, X, startFire, takeDown, toggleDen, onKill, animate, cam, frame, update, save, load, setChapter, start, inp, keys, sky, renderer, scene, camera, THREE, GO, setCamFix, setPaused: (v) => { paused = v; } };
 frame(0.016);
 $('load').style.opacity = 0; setTimeout(() => $('load').remove(), 700);
 if (!qs.get('manual')) requestAnimationFrame((t) => { last = t; loop(t); });

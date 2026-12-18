@@ -20,7 +20,7 @@
     else if (V.ph === 'sprint') { to(); inp.sprint = true; if (d < 11 && q.state !== "flee") for (const m of herd.members) m.alert = 1; if (d < 7.5 && p.cd <= 0) inp.leapPressed = true; if (G.grip) { V.ph = 'grip'; V.t = 0; q = G.grip.q; } }
     else if (V.ph === 'grip') { inp.bite = !(V.t > 4.2 && V.t < 4.75); if (!G.grip) { V.ph = q.state === 'down' ? 'kill' : 'lost'; V.t = 0; } }
     else if (V.ph === 'kill') { if (V.t > 1.2 && V.t < 4.2) L.cam.tyaw += dt * 0.55; if (V.t > 4.4) { inp.actPressed = true; V.ph = 'eat'; V.t = 0; } }
-    else if (V.ph === 'eat') { if (p.act === 'eat') { q.meat -= dt * 12; p.hunger = Math.min(p.hunger, 60); } L.cam.tyaw -= dt * 0.22; if (V.t > 9.6) { inp.mx = Math.cos(p.h + 2.6); inp.mz = Math.sin(p.h + 2.6); } if (V.t > 10) { V.ph = 'pre'; V.t = 0; } }
+    else if (V.ph === 'eat') { if (p.act === 'eat') { p.hunger = Math.min(p.hunger, 60); } L.cam.tyaw -= dt * 0.22; if (V.t > 9.6) { inp.mx = Math.cos(p.h + 2.6); inp.mz = Math.sin(p.h + 2.6); } if (V.t > 10) { V.ph = 'pre'; V.t = 0; } }
     else if (V.ph === 'pre') { if (V.t > 0.3 && !p.drag && !V.dp) { inp.dragPressed = true; V.dp = 1; } if (V.t > 0.8) { V.ph = 'drag2'; V.t = 0; V.dh = p.h + 2.4; } }
     else if (V.ph === 'drag2') { inp.mx = Math.cos(V.dh); inp.mz = Math.sin(V.dh); if (V.t > 3.2 && L.cam.fix) { L.setCamFix(false); L.cam.tdist = 17; L.cam.tpitch = 0.72; V.ph = 'free'; V.t = 0; } }
     else if (V.ph === 'free') { inp.mx = Math.cos(V.dh); inp.mz = Math.sin(V.dh); L.cam.tyaw += dt * 0.25; }

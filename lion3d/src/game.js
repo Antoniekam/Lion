@@ -89,19 +89,30 @@ function updatePlayer(dt, inp) {
   }
   const sprinting = inp.sprint && wl > 0.2 && !p.tired && !p.act && !p.drag;
   if (sprinting) p.stalk = false;
-  let target = p.stalk ? 1.75 : sprinting ? S.run * G.mod.sprint : 4.4;
+  // doelwit: de dichtstbijzijnde prooi voor je neus; het spel zegt erbij wat je moet doen
+  G.aim = null;
+  if (!G.grip && !p.act && !p.drag && !p.leap && !G.dead) {
+    let best = null, bd = 46; const cx = Math.cos(p.h), cz = Math.sin(p.h);
+    for (const q of G.prey) { if (q.state === 'down' || !q.vis || q.hide > 0) continue; const ex = q.x - p.x, ez = q.z - p.z, d = Math.hypot(ex, ez); if (d < bd && (d < 6 || (ex * cx + ez * cz) / d > 0.3)) { bd = d; best = q; } }
+    if (best) { G.aim = { q: best, d: bd, ok: bd <= LEAP }; const nm = best.S.name.toLowerCase(), m = ' · nog ' + Math.round(bd) + ' m';
+      if (!G.hint) G.hint = bd <= LEAP ? ['Spatie', 'Aanvallen: spring op de ' + nm] : bd < 26 ? ['Shift', 'Sprint op de ' + nm + ' af' + m] : p.stalk ? ['pijltjes', 'Sluip dichter naar de ' + nm + m] : ['C', 'Sluipen: besluip de ' + nm + m]; }
+  }
+  // explosieve start: de eerste tellen van een sprint is een leeuw sneller dan zijn prooi
+  if (sprinting && !p.wasSpr && p.stamina > 45) p.burstT = 2.4; p.wasSpr = sprinting; if (p.burstT > 0) p.burstT -= dt;
+  let target = p.stalk ? 1.75 : sprinting ? S.run * G.mod.sprint * (p.burstT > 0 ? 1.3 : 1) : 4.4;
   if (p.drag) { target = Math.min(target, 2.6); if (!G.carcasses.includes(p.drag) || p.drag.meat <= 0) p.drag = null; }
   if (p.inWater) target *= h0 < -0.9 ? 0.4 : 0.6;
   if (p.hunger <= 0 || p.thirst <= 0) target *= 0.8;
   if (p.act) wl = 0;
   if (p.leap) {
     const L = p.leap; L.t += dt;
+    if (L.tg && L.tg.state !== 'down' && !L.hit) { const ax = L.tg.x - p.x, az = L.tg.z - p.z, l = Math.hypot(ax, az) || 1, k = 1 - Math.exp(-dt * 12); L.dx = lerp(L.dx, ax / l, k); L.dz = lerp(L.dz, az / l, k); const n = Math.hypot(L.dx, L.dz) || 1; L.dx /= n; L.dz /= n; p.h = Math.atan2(L.dz, L.dx); }   // de sprong stuurt bij naar het doelwit
     p.x += L.dx * L.sp * dt; p.z += L.dz * L.sp * dt; p.speed = L.sp;
     const b = W.blocked(p.x, p.z, 0.5); if (b) { const dx = p.x - b.x, dz = p.z - b.z, d = Math.hypot(dx, dz) || 1; p.x = b.x + dx / d * (b.r + 0.5); p.z = b.z + dz / d * (b.r + 0.5); }
     const fx = p.x + L.dx * 0.9, fz = p.z + L.dz * 0.9;
     if (!L.hit) for (const q of G.prey) {
       if (q.state === 'down') continue;
-      if (Math.hypot(q.x - fx, q.z - fz) < 1.25 + q.S.chestW * 2) { L.hit = true; strike(p, q); break; }
+      if (Math.hypot(q.x - fx, q.z - fz) < 1.6 + q.S.chestW * 2) { L.hit = true; strike(p, q); break; }
     }
     if (!L.hit && G.hooks.leapHit && G.hooks.leapHit(p, fx, fz)) L.hit = true;
     if (L.t >= L.dur) { p.leap = null; if (!L.hit) { p.lock = 0.28; p.vx = L.dx * 5; p.vz = L.dz * 5; } }
@@ -115,20 +126,22 @@ function updatePlayer(dt, inp) {
     if (b) { const dx = nx - b.x, dz = nz - b.z, d = Math.hypot(dx, dz) || 1; nx = b.x + dx / d * (b.r + 0.5); nz = b.z + dz / d * (b.r + 0.5); }
     const lim = W.HALF - 36; p.x = clamp(nx, -lim, lim); p.z = clamp(nz, -lim, lim);
     // sprong
-    if (inp.leapPressed && p.cd <= 0 && p.stamina > 6 && !p.act && p.lock <= 0 && !p.drag) {
-      let dx = Math.cos(p.h), dz = Math.sin(p.h), best = null, bd = 10.5;
+    const autoLeap = G.aim && sprinting && p.speed > 6 && G.aim.d < 9;   // hard op de prooi af rennen is ook aanvallen
+    if ((inp.leapPressed || autoLeap) && p.cd <= 0 && p.stamina > 6 && !p.act && p.lock <= 0 && !p.drag) {
+      let dx = Math.cos(p.h), dz = Math.sin(p.h), best = null, bd = LEAP;
       if (wl > 0.3) { dx = wx / wl; dz = wz / wl; }   // spring in de richting die je stuurt
       for (const q of (G.hooks.targets ? G.prey.concat(G.hooks.targets()) : G.prey)) {
         if (q.state === 'down' || !q.vis) continue;
         const ex = q.x - p.x, ez = q.z - p.z, d = Math.hypot(ex, ez);
         if (d < bd && (ex * dx + ez * dz) / (d || 1) > 0.3) { bd = d; best = q; }
       }
-      let sp = 18.5, dur = 0.42;
+      if (!best && G.aim && G.aim.ok) { best = G.aim.q; bd = G.aim.d; }
+      let sp = 21, dur = 0.42;
       if (best) {
         const t = bd / sp, ax = best.x + Math.cos(best.h) * best.speed * t - p.x, az = best.z + Math.sin(best.h) * best.speed * t - p.z, l = Math.hypot(ax, az) || 1;
-        dx = ax / l; dz = az / l; dur = clamp(l / sp + 0.08, 0.25, 0.55);
+        dx = ax / l; dz = az / l; dur = clamp(l / sp + 0.14, 0.25, 0.8);
       }
-      p.h = Math.atan2(dz, dx); p.leap = { t: 0, dur, dx, dz, sp, hit: false, d0: best ? bd : 0, st0: best ? best.state : '' }; p.A.pounce = dur; p.cd = 1.15; p.stamina = Math.max(0, p.stamina - 11); p.stalk = false;
+      p.h = Math.atan2(dz, dx); p.leap = { t: 0, dur, dx, dz, sp, tg: best && G.prey.includes(best) ? best : null, hit: false, d0: best ? bd : 0, st0: best ? best.state : '' }; p.A.pounce = dur; p.cd = 1.15; p.stamina = Math.max(0, p.stamina - 11); p.stalk = false;
       emit('leap');
     }
   }
@@ -213,6 +226,7 @@ export function feed(e, c, dt, sd, al) {
   return true;
 }
 
+const LEAP = 14;   // zo ver springt de leeuw op een prooi
 // De sprong raakt: de leeuw slaat zijn klauwen in de prooi. Lukt de greep, dan begint de worsteling (G.grip):
 // eerst sleurt de prooi je mee, dan gaat ze neer en moet je de keelbeet vasthouden tot ze stikt.
 function strike(p, q) {
@@ -277,7 +291,8 @@ function updateGrip(dt, inp) {
     const K = S.kick; if (K && g.life > 0.35 && R() < 0.3 * (1.1 - g.chance)) { p.health -= K[1] * 0.5; G.shake = 0.4; emit('hurt'); emit('info', 'De ' + S.name.toLowerCase() + ' trapt je vol in de flank'); }
   }
   g.thr = (g.burst > 0 ? 1 : 0.22) * (0.25 + 0.75 * g.life);
-  g.holding = !!inp.bite && g.ph === 'bite';
+  g.holding = g.ph === 'bite';   // de leeuw houdt de keelbeet vanzelf vast; Spatie tikken = harder bijten
+  if (g.holding && inp.leapPressed) { g.hold += 0.08; g.life -= 0.012; G.shake = Math.max(G.shake, 0.12); }
   const spent = p.stamina <= 0.5;
   if (g.ph === 'bite') {
     if (g.holding) { g.life -= dt / g.T * (spent ? 0.4 : 1); g.hold += dt * (g.burst > 0 ? -(1.5 * (1.05 - g.chance) + (S.big ? 0.2 : 0)) * (0.4 + 0.6 * g.life) : spent ? -0.12 : 0.42); g.free = 0; }

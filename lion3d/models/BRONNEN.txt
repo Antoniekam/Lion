@@ -9,3 +9,13 @@ lion.glb
   Gedownload door Antonie op 11 december 2026 (GLB), bestand ongewijzigd.
   Wijzigingen in het spel (src/cat.js): kleur per punt, ogen en manen toegevoegd, houdingen uit de
   meegeleverde opname gemengd en aangevuld (liggen, kijken). De naamsvermelding staat op het titelscherm.
+
+human.glb
+  Titel:    Universal Base Characters (Superhero Male, donkere huid)
+  Maker:    Quaternius (https://quaternius.com)
+  Bron:     https://quaternius.itch.io/universal-base-characters (gratis standaardpakket, zonder account)
+  Licentie: CC0 1.0 (publiek domein), https://creativecommons.org/publicdomain/zero/1.0/
+  Gebruik:  vrij, ook commercieel, naamsvermelding niet verplicht.
+  Gedownload door Claude op 18 december 2026. Aangepast: model en twee texturen (huid verkleind naar
+  1024 px, ogen) samengevoegd tot één GLB-bestand; overige texturen weggelaten.
+  In het spel (src/people.js): kleed, speer en bewegingen (lopen, werpen) zijn eigen werk.

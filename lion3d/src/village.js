@@ -1,4 +1,5 @@
 // ===== het dorp: hutten, veekraal, vee, herders en speerdragers =====
+import { makePerson, animPerson } from './people.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeAnimal, SPECIES } from './animals.js';
@@ -15,6 +16,7 @@ const lin = (c) => new THREE.Color(Math.pow(c[0], 2.2), Math.pow(c[1], 2.2), Mat
 function colored(g, c) { const n = g.attributes.position.count, cl = new Float32Array(n * 3), k = lin(c); for (let i = 0; i < n; i++) { const s = 0.88 + 0.24 * R(); cl[i * 3] = k.r * s; cl[i * 3 + 1] = k.g * s; cl[i * 3 + 2] = k.b * s; } g.setAttribute('color', new THREE.BufferAttribute(cl, 3)); g.deleteAttribute('uv'); return g.index ? g.toNonIndexed() : g; }
 
 function makeHuman(seed) {
+  const P = makePerson(seed); if (P) return P;   // echt model; lukt laden niet, dan de eenvoudige pop hieronder
   const r = rng(seed), root = new THREE.Group(), body = new THREE.Group(); root.add(body);
   const skin = new THREE.MeshStandardMaterial({ color: lin([0.3, 0.19, 0.13]), roughness: 0.8 }), cloth = new THREE.MeshStandardMaterial({ color: lin(r() < 0.7 ? [0.72, 0.1, 0.07] : [0.2, 0.25, 0.6]), roughness: 0.9 }), wood = new THREE.MeshStandardMaterial({ color: lin([0.35, 0.25, 0.15]), roughness: 0.9 });
   const add = (par, g, m, x, y, z) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = true; par.add(o); return o; };
@@ -29,6 +31,7 @@ function makeHuman(seed) {
   return { root, legL, legR, armL, armR, spear, ph: r() * 6, aim: 0 };
 }
 function animHuman(m, dt) {
+  if (m.A.person) return animPerson(m, dt);
   const A = m.A, sw = Math.min(1, m.speed / 3); A.ph += dt * (2 + m.speed * 1.5);
   const s = Math.sin(A.ph) * 0.6 * sw; A.legL.rotation.z = s; A.legR.rotation.z = -s; A.armL.rotation.z = -s * 0.7;
   A.aim = lerp(A.aim, m.wind > 0 ? 1 : 0, Math.min(1, dt * 8)); A.armR.rotation.z = lerp(s * 0.5, 2.6, A.aim); A.spear.visible = m.cd < 1.4;

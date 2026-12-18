@@ -7,6 +7,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import * as W from './world.js';
 import { makeDetailTextures, makeHeightTexture, makeTerrain, makeWater } from './terrain.js';
+import { loadHuman, animPerson } from './people.js';
 import { makeGrass } from './grass.js';
 import { makeFlora } from './flora.js';
 import { makeSky } from './sky.js';
@@ -63,8 +64,11 @@ const grass = makeGrass(Q.grass, Q.blades, heightT, terrain.tintT); scene.add(gr
 const grassFar = makeGrass(Q.far, 3, heightT, terrain.tintT); scene.add(grassFar.mesh); grassFar.mesh.receiveShadow = false;
 const flora = makeFlora(tex.rock); scene.add(flora.group);
 const sky = makeSky(scene, Q.shadow);
+try { await loadHuman('models/human.glb'); } catch (e) { console.warn('mensmodel niet geladen, de eenvoudige pop wordt gebruikt', e); }
 try { await loadCat('models/lion.glb', QUAL === 'low'); } catch (e) { console.warn('leeuwmodel niet geladen, de ingebouwde leeuw wordt gebruikt', e); }
-initGame(scene); initPride(scene); initHud(); initGore(scene); GO.flat = grass.U.uFlat.value;
+initGame(scene); initPride(scene); initHud(); initGore(scene);
+// ring onder de prooi waar je op mikt: wit = nog te ver, rood = binnen sprongbereik
+const aimRing = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7, depthWrite: false, depthTest: false, side: THREE.DoubleSide, fog: false })); aimRing.rotation.x = -Math.PI / 2; aimRing.renderOrder = 5; aimRing.visible = false; scene.add(aimRing); GO.flat = grass.U.uFlat.value;
 
 // stof en zwevende pluisjes
 const dustTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,0.9)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
@@ -399,6 +403,7 @@ function frame(dt) {
     scene.fog.density = 0.0021 * (1 + 1.6 * rn); water.material.uniforms.uFogD.value = scene.fog.density * 0.9; ambience('regen', 0.3 * rn); }
   { const big = cam.dist > 52; grass.U.uTile.value = big ? 132 : 64; grass.U.uWide.value = big ? 1.9 : 1; }
   { const gf = grassFar.U, nt = grass.U.uTile.value; gf.uTile.value = nt * 3.6; gf.uWide.value = grass.U.uWide.value * 2.7; gf.uTall.value = 1.25; gf.uInner.value = nt * 0.44; gf.uT.value = T; gf.uFocus.value.copy(focus); gf.uLion.value.set(G.player.x, G.player.y, G.player.z); gf.uWind.value.set(G.wind.x, G.wind.z); gf.uGust.value = grass.U.uGust.value; }
+  { const am = G.aim; aimRing.visible = !!am && G.started; if (am) { const q = am.q, r = (q.S.L || 1.4) * 0.75 * (1 + 0.06 * Math.sin(T * 6)); aimRing.position.set(q.x, W.groundY(q.x, q.z) + 0.25, q.z); aimRing.scale.setScalar(r); aimRing.material.color.setHex(am.ok ? 0xff4a2a : 0xffffff); aimRing.material.opacity = am.ok ? 0.95 : 0.45; } }
   grass.U.uT.value = T; grass.U.uFocus.value.copy(focus); grass.U.uLion.value.set(G.player.x, G.player.y, G.player.z); grass.U.uWind.value.set(G.wind.x, G.wind.z);
   flora.wind.value = T; flora.lionU.value.set(G.player.x, G.player.y + 0.8, G.player.z);
   const wu = water.material.uniforms; wu.uT.value = T; wu.uSun.value.copy(sky.dir); wu.uSunC.value.copy(sky.sunCol).multiplyScalar(sky.sun.intensity * 0.5); wu.uSky.value.copy(scene.fog.color).lerp(sky.skyCol, 0.5).multiplyScalar(lerp(0.3, 1, sky.dayF)); wu.uFogC.value.copy(scene.fog.color); wu.uFogD.value = scene.fog.density; wu.uAmb.value = sky.amb;
@@ -420,7 +425,7 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 initDenUI($('den')); $('kcam').textContent = cam.fix ? 'camera vrij' : 'camera vast';
-window.LION = { H, RU, AUTO, autoStep, command, practice, handleEvents, setOverlay, drawMini, F, makeAnimal, SPECIES, place, G, W, P, RL, D, V, SE, TR, DN, L, X, startFire, takeDown, toggleDen, onKill, animate, cam, frame, update, save, load, setChapter, start, inp, keys, sky, renderer, scene, camera, THREE, GO, setCamFix, catPt, preyPt, setPaused: (v) => { paused = v; } };
+window.LION = { H, RU, AUTO, autoStep, command, practice, handleEvents, setOverlay, drawMini, F, makeAnimal, SPECIES, place, G, W, P, RL, D, V, SE, TR, DN, L, X, startFire, takeDown, toggleDen, onKill, animate, cam, frame, update, save, load, setChapter, start, inp, keys, sky, renderer, scene, camera, THREE, GO, setCamFix, catPt, preyPt, animPerson, setPaused: (v) => { paused = v; } };
 frame(0.016);
 $('load').style.opacity = 0; setTimeout(() => $('load').remove(), 700);
 if (!qs.get('manual')) requestAnimationFrame((t) => { last = t; loop(t); });

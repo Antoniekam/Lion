@@ -334,7 +334,7 @@ export function steer(q, th, sp, dt, turn) {
 function updatePrey(q, dt, cam) {
   const p = G.player, dx = p.x - q.x, dz = p.z - q.z, d = Math.hypot(dx, dz);
   const cd = Math.hypot(cam.x - q.x, cam.z - q.z);
-  const vis = cd < 150; if (vis !== q.vis) { q.vis = vis; q.A.root.visible = vis; }
+  const vis = cd < 330; if (vis !== q.vis) { q.vis = vis; q.A.root.visible = vis; }
   if (q.state === 'down') {
     q.timer += dt; q.speed = 0;
     if (q.meat <= 0 && q.eaten && !q.taken && !q.gift && (q.bones = (q.bones || 0) + dt) < 150) { if (vis) { place(q); q.y0 = q.A.root.position.y; animate(q.A, dt, { speed: 0, mode: 'dead' }); } return; }   // het geraamte blijft een tijd liggen

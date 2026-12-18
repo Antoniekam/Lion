@@ -116,7 +116,7 @@ export function fauAct(p, inp) {
   return false;
 }
 
-function vis(e, dt, dy = 0, r = 190) {
+function vis(e, dt, dy = 0, r = 330) {
   const v = dist(e, G.player) < r; if (e.A.root.visible !== v) e.A.root.visible = v; e.vis = v;
   if (v) { place(e, dy); animate(e.A, dt, { speed: e.speed, mode: e.mode, lookYaw: e.look }); }
   return v;

@@ -41,7 +41,7 @@ function guessQuality() {
     return /Intel|UHD|Iris|Mali|Adreno|PowerVR|SwiftShader|llvmpipe/i.test(n) ? 'med' : 'high'; } catch (e) { return 'med'; }
 }
 const QUAL = qs.get('q') || localStorage.getItem('lion3d-q') || guessQuality();
-const Q = { low: { grass: 22000, blades: 3, shadow: 1024, pr: 1, bloom: false, msaa: 0 }, med: { grass: 46000, blades: 3, shadow: 2048, pr: 1.25, bloom: true, msaa: 4 }, high: { grass: 100000, blades: 5, shadow: 4096, pr: 2, bloom: true, msaa: 4 } }[QUAL] || {};
+const Q = { low: { far: 16000, grass: 22000, blades: 3, shadow: 1024, pr: 1, bloom: false, msaa: 0 }, med: { far: 36000, grass: 46000, blades: 3, shadow: 2048, pr: 1.25, bloom: true, msaa: 4 }, high: { far: 80000, grass: 100000, blades: 5, shadow: 4096, pr: 2, bloom: true, msaa: 4 } }[QUAL] || {};
 
 const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -50,7 +50,7 @@ renderer.setPixelRatio(pickPR());
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1;
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(30, 1, 1, 900);
+const camera = new THREE.PerspectiveCamera(30, 1, 1, 1700);
 
 // ---------- wereld ----------
 const maps = W.generate();
@@ -59,6 +59,8 @@ const heightT = makeHeightTexture();
 const terrain = makeTerrain(maps, tex); scene.add(terrain.mesh);
 const water = makeWater(heightT, tex.macro); scene.add(water);
 const grass = makeGrass(Q.grass, Q.blades, heightT, terrain.tintT); scene.add(grass.mesh);
+// tweede laag gras voor de verte: grovere pollen in een ring om het fijne gras heen, zodat de vlakte niet kaal oogt
+const grassFar = makeGrass(Q.far, 3, heightT, terrain.tintT); scene.add(grassFar.mesh); grassFar.mesh.receiveShadow = false;
 const flora = makeFlora(tex.rock); scene.add(flora.group);
 const sky = makeSky(scene, Q.shadow);
 try { await loadCat('models/lion.glb', QUAL === 'low'); } catch (e) { console.warn('leeuwmodel niet geladen, de ingebouwde leeuw wordt gebruikt', e); }
@@ -156,7 +158,7 @@ function resize() {
 window.addEventListener('resize', resize); resize(); buildComposer(); resize();
 
 // ---------- camera ----------
-const cam = { yaw: -0.9, pitch: 0.74, dist: 21, tdist: 21, tyaw: -0.9, tpitch: 0.74, x: W.spawn.x, y: 0, z: W.spawn.z, fix: localStorage.getItem('lion3d-cam') === 'fix', fdist: 8.5, fov: 30, kc: 0 };
+const cam = { yaw: -0.9, pitch: 0.74, dist: 21, tdist: 21, tyaw: -0.9, tpitch: 0.74, x: W.spawn.x, y: 0, z: W.spawn.z, fix: localStorage.getItem('lion3d-cam') !== 'vrij', fdist: 8.5, fov: 30, kc: 0 };
 const focus = new THREE.Vector3();
 // Twee standen: vrij (van bovenaf, draaien met A en D) en vast achter de leeuw (toets Q): de camera volgt dan de kijkrichting van de leeuw.
 // Tijdens de worsteling met een prooi komt de camera dichtbij en laag.
@@ -394,8 +396,9 @@ function frame(dt) {
   { const rn = SE.rain; rain.mesh.visible = rn > 0.02;
     if (rn > 0.02) { sky.sun.intensity *= 1 - 0.62 * rn; sky.hemi.intensity *= 1 - 0.2 * rn; rainC.setRGB(0.5, 0.55, 0.6).multiplyScalar(0.12 + 0.88 * sky.dayF); scene.fog.color.lerp(rainC, rn * 0.8); scene.background.copy(scene.fog.color);
       const ru = rain.U; ru.uF.value.copy(focus); ru.uT.value = T; ru.uA.value = rn * 0.42; ru.uW.value.set(G.wind.x, G.wind.z); ru.uL.value = 0.3 + 0.7 * sky.dayF; }
-    scene.fog.density = 0.0034 * (1 + 1.1 * rn); ambience('regen', 0.3 * rn); }
+    scene.fog.density = 0.0021 * (1 + 1.6 * rn); water.material.uniforms.uFogD.value = scene.fog.density * 0.9; ambience('regen', 0.3 * rn); }
   { const big = cam.dist > 52; grass.U.uTile.value = big ? 132 : 64; grass.U.uWide.value = big ? 1.9 : 1; }
+  { const gf = grassFar.U, nt = grass.U.uTile.value; gf.uTile.value = nt * 3.6; gf.uWide.value = grass.U.uWide.value * 2.7; gf.uTall.value = 1.25; gf.uInner.value = nt * 0.44; gf.uT.value = T; gf.uFocus.value.copy(focus); gf.uLion.value.set(G.player.x, G.player.y, G.player.z); gf.uWind.value.set(G.wind.x, G.wind.z); gf.uGust.value = grass.U.uGust.value; }
   grass.U.uT.value = T; grass.U.uFocus.value.copy(focus); grass.U.uLion.value.set(G.player.x, G.player.y, G.player.z); grass.U.uWind.value.set(G.wind.x, G.wind.z);
   flora.wind.value = T; flora.lionU.value.set(G.player.x, G.player.y + 0.8, G.player.z);
   const wu = water.material.uniforms; wu.uT.value = T; wu.uSun.value.copy(sky.dir); wu.uSunC.value.copy(sky.sunCol).multiplyScalar(sky.sun.intensity * 0.5); wu.uSky.value.copy(scene.fog.color).lerp(sky.skyCol, 0.5).multiplyScalar(lerp(0.3, 1, sky.dayF)); wu.uFogC.value.copy(scene.fog.color); wu.uFogD.value = scene.fog.density; wu.uAmb.value = sky.amb;
@@ -413,7 +416,7 @@ function loop(now) {
   frame(dt);
   // te traag? dan automatisch iets minder zwaar
   fpsAcc += dt; fpsN++;
-  if (fpsAcc > 2) { const fps = fpsN / fpsAcc; fpsNow = fps; window.LION.fps = fps; fpsAcc = 0; fpsN = 0; if (fps < 28) lowT++; else lowT = 0; if (lowT >= 2) { lowT = 0; const gi = grass.mesh.geometry; if (gi.instanceCount > 20000) gi.instanceCount = Math.max(20000, gi.instanceCount * 0.75 | 0); else if (renderer.getPixelRatio() > 1) { renderer.setPixelRatio(1); resize(); } } }
+  if (fpsAcc > 2) { const fps = fpsN / fpsAcc; fpsNow = fps; window.LION.fps = fps; fpsAcc = 0; fpsN = 0; if (fps < 28) lowT++; else lowT = 0; if (lowT >= 2) { lowT = 0; const gi = grass.mesh.geometry; const gfi = grassFar.mesh.geometry; if (gfi.instanceCount > 12000) gfi.instanceCount = Math.max(12000, gfi.instanceCount * 0.75 | 0); if (gi.instanceCount > 20000) gi.instanceCount = Math.max(20000, gi.instanceCount * 0.75 | 0); else if (renderer.getPixelRatio() > 1) { renderer.setPixelRatio(1); resize(); } } }
   requestAnimationFrame(loop);
 }
 initDenUI($('den')); $('kcam').textContent = cam.fix ? 'camera vrij' : 'camera vast';

@@ -15,7 +15,7 @@ export function makeSky(scene, shadowSize) {
   sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.06; sun.shadow.radius = 2.5;
   const hemi = new THREE.HemisphereLight(0xffffff, 0x886644, 1);
   scene.add(sun, sun.target, hemi);
-  scene.fog = new THREE.FogExp2(0xcccccc, 0.0034);
+  scene.fog = new THREE.FogExp2(0xcccccc, 0.0021);
   scene.background = new THREE.Color();
   const S = { sun, hemi, dir: new THREE.Vector3(), dayF: 1, duskF: 0, elev: 1, sunCol: new THREE.Color(), skyCol: new THREE.Color(), amb: 1, exposure: 1 };
   const tmp = new THREE.Color(), right = new THREE.Vector3(), up = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);

@@ -64,7 +64,7 @@ export function idleAtDen(e, dt, home = P.den) {
     if (e.timer <= 0) { const a = R() * TAU, r = 3 + R() * 14; e.tx = home.x + Math.cos(a) * r; e.tz = home.z + Math.sin(a) * r; if (W.heightAt(e.tx, e.tz) > 0.8 && !W.blocked(e.tx, e.tz, 1.5)) e.st = 'walk'; else e.timer = 3; } }
 }
 export function show(e, dt) {
-  const vis = Math.hypot(e.x - G.player.x, e.z - G.player.z) < 170; if (e.A.root.visible !== vis) e.A.root.visible = vis;
+  const vis = Math.hypot(e.x - G.player.x, e.z - G.player.z) < 330; if (e.A.root.visible !== vis) e.A.root.visible = vis;
   if (vis) { place(e); animate(e.A, dt, { speed: e.speed, mode: e.mode, lookYaw: e.look, dip: e.mode === 'eat' ? e.dip || 0 : 0, low: e.low || 0 }); }
 }
 

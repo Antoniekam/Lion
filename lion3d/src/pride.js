@@ -1,7 +1,7 @@
 // ===== de troep: koning, leeuwinnen, duel om de troep, samen jagen, troepband =====
 import { makeAnimal, animate } from './animals.js';
 import * as W from './world.js';
-import { G, place, steer, emit, goal, takeDown } from './game.js';
+import { G, place, steer, emit, goal, takeDown, feed, preyPt } from './game.js';
 import { rng, clamp, lerp, angDiff, TAU } from './util.js';
 import { initRealm, updateRealm, realmAct, duelEnd, RL } from './realm.js';
 import { D, initDynasty, updateDynasty, dynTargets, dynLeapHit, dynKill } from './dynasty.js';
@@ -65,7 +65,7 @@ export function idleAtDen(e, dt, home = P.den) {
 }
 export function show(e, dt) {
   const vis = Math.hypot(e.x - G.player.x, e.z - G.player.z) < 170; if (e.A.root.visible !== vis) e.A.root.visible = vis;
-  if (vis) { place(e); animate(e.A, dt, { speed: e.speed, mode: e.mode, lookYaw: e.look }); }
+  if (vis) { place(e); animate(e.A, dt, { speed: e.speed, mode: e.mode, lookYaw: e.look, dip: e.mode === 'eat' ? e.dip || 0 : 0, low: e.low || 0 }); }
 }
 
 // ---------- duel ----------
@@ -144,8 +144,11 @@ function updateLioness(l, dt, tgt, n) {
     return;
   }
   if (carc && (carc.timer > 1.5)) {
-    const a = l.i * 1.6 + 0.8, d = go(l, carc.x + Math.cos(a) * 1.7, carc.z + Math.sin(a) * 1.7, 6, dt);
-    if (d < 1) { l.mode = 'eat'; l.h += angDiff(l.h, Math.atan2(carc.z - l.z, carc.x - l.x)) * Math.min(1, dt * 5); carc.meat -= 3 * dt; P.food = Math.min(100, P.food + 2.4 * dt); P.band = Math.min(100, P.band + 0.2 * dt); }
+    // elke leeuwin krijgt haar eigen plek langs het karkas (om en om rugkant en buikkant)
+    const a = l.i * 1.6 + 0.8, sd = l.i % 2 ? -1 : 1, al = [-0.75, -0.7, 0.3, 0.25, -0.2, -0.2][l.i % 6], t = preyPt(carc, 'flank', sd, al), nx = -Math.sin(carc.h) * sd, nz = Math.cos(carc.h) * sd;
+    const gx = t ? t.x + nx * 1.25 : carc.x + Math.cos(a) * 1.7, gz = t ? t.z + nz * 1.25 : carc.z + Math.sin(a) * 1.7;
+    const at = l.st === 'eat' && l.mode === 'eat' && Math.hypot(gx - l.x, gz - l.z) < 2.2, d = at ? 0 : go(l, gx, gz, 6, dt);
+    if (d < 1) { l.mode = 'eat'; if (at) l.speed = 0; if (!feed(l, carc, dt, sd, al)) l.h += angDiff(l.h, Math.atan2(carc.z - l.z, carc.x - l.x)) * Math.min(1, dt * 5); carc.meat -= 3 * dt; P.food = Math.min(100, P.food + 2.4 * dt); P.band = Math.min(100, P.band + 0.2 * dt); }
     else l.mode = 'move';
     l.st = 'eat'; return;
   }

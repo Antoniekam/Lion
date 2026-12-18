@@ -253,7 +253,7 @@ export function animateCat(A, dt, st) {
   A.crouch = lerp(A.crouch, mode === 'stalk' ? 1 : 0, k); A.lie = lerp(A.lie, mode === 'rest' ? 1 : 0, 1 - Math.exp(-dt * 3)); A.side = lerp(A.side, mode === 'dead' ? 1 : 0, 1 - Math.exp(-dt * 5));
   const bite = mode === 'bite', hang = mode === 'hang', shake = st.shake || 0;
   A.eatF = lerp(A.eatF, mode === 'eat' || mode === 'drink' || bite ? 1 : 0, 1 - Math.exp(-dt * (bite ? 9 : 4)));
-  A.hangF = lerp(A.hangF || 0, hang ? 1 : 0, 1 - Math.exp(-dt * 14));
+  A.hangF = lerp(A.hangF || 0, hang ? (st.rear ?? 1) : 0, 1 - Math.exp(-dt * 14));
   A.runF = lerp(A.runF, smooth((sp - 3.2) / 3.2), k);
   const moving = smooth(sp / 0.5), sc = A.H / 1.2;
   A.ph += dt * sp / (lerp(1.75, 4.1, A.runF) * sc * (1 - 0.3 * A.crouch));
@@ -263,7 +263,8 @@ export function animateCat(A, dt, st) {
   if (moving < 0.99) { sample(SEG.stand, A.b, A.pb); blendInto(A, 1 - moving); }
   if (A.crouch > 0.01) { sample(SEG.crouch, A.b, A.pb); blendInto(A, A.crouch * (0.62 - 0.14 * moving)); }
   if (A.eatF > 0.01) { const [e0, e1] = SEG.eat, x = (A.t * (mode === 'drink' ? 0.25 : 0.5)) % 2, tri = x < 1 ? x : 2 - x; sample(e0 + (mode === 'drink' ? 4 + tri * 6 : bite ? (globalThis.BITEF ?? 14) + Math.sin(A.t * 17) * 1.5 * shake : tri * (e1 - e0)), A.b, A.pb); blendInto(A, A.eatF); }
-  if (A.hangF > 0.01) { sample(SEG.leap[0] + (globalThis.HANGF ?? 6) + Math.sin(A.t * 13) * 0.8, A.b, A.pb); blendInto(A, A.hangF); }
+  if (A.hangF > 0.01) { sample(SEG.leap[0] + (globalThis.HANGF ?? 0.4) + Math.sin(A.t * 13) * 0.4, A.b, A.pb); blendInto(A, A.hangF); }
+  if (hang || bite) A.pounce = Math.min(A.pounce, 0.08);
   if (A.pounce > 0) { A.pounce -= dt; const u = 1 - clamp(A.pounce / A.pounceDur, 0, 1); sample(lerp(SEG.leap[0] + 3, SEG.leap[1], u), A.b, A.pb); blendInto(A, smooth(Math.min(u * 6, (1 - u) * 5 + 0.25, 1))); A._pk = 1; }
   const lieK = Math.max(A.lie, A.side); const rb0 = 0;
   if (lieK > 0.01) { sample(SEG.stand, A.b, A.pb); blendInto(A, lieK * 0.85); }
@@ -279,11 +280,12 @@ export function animateCat(A, dt, st) {
   const ty = clamp(st.lookYaw || 0, -1.1, 1.1) + A.lie * A.lieSide * -0.25, tp = (mode === 'alert' ? 0.32 : 0) + A.lie * 0.3 + (mode === 'idle' ? Math.sin(A.t * 0.6) * 0.03 : 0);
   A.yaw = lerp(A.yaw, ty, 1 - Math.exp(-dt * 5)); A.pitch = lerp(A.pitch, tp, 1 - Math.exp(-dt * 5));
   const shk = (bite || hang ? Math.sin(A.t * 21) * 0.1 : mode === 'eat' ? Math.sin(A.t * 14) * 0.07 * Math.max(0, Math.sin(A.t * 1.9)) : 0) * shake;
-  for (const i of CAT.neck) { twist(A, i, AX.y, -A.yaw / 3 + shk); twist(A, i, AX.z, A.pitch / 3); }
+  for (const i of CAT.neck) { twist(A, i, AX.y, -A.yaw / 3 + shk); twist(A, i, AX.z, (A.pitch - (st.dip || 0)) / 3); }
   const br = Math.sin(A.t * (mode === 'rest' ? 1.3 : 2.2)) * 0.012 * (1 - moving); twist(A, CAT.spine[1], AX.z, br);
   // rusten: op de buik, poten gevouwen (sfinx)
-  if (A.lie > 0.01) {
-    const L = A.lie, RP = globalThis.RP || REST;
+  A.low = lerp(A.low || 0, mode === 'eat' ? st.low || 0 : 0, 1 - Math.exp(-dt * 5));
+  if (A.lie > 0.01 || A.low > 0.01) {
+    const L = Math.max(A.lie, A.low), RP = globalThis.RP || REST;
     rb.position.y -= L * RP[7];
     for (const lg of CAT.legs) { twist(A, lg.f[0], AX.z, L * RP[0]); twist(A, lg.f[1], AX.z, L * RP[1]); twist(A, lg.f[2], AX.z, L * RP[2]); twist(A, lg.h[0], AX.z, L * RP[3]); twist(A, lg.h[1], AX.z, L * RP[4]); twist(A, lg.h[2], AX.z, L * RP[5]); twist(A, lg.h[3], AX.z, L * RP[6]); }
   }

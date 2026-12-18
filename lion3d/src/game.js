@@ -1,6 +1,7 @@
 // ===== spel: jouw leeuw, prooidieren, jacht, honger en dorst =====
 import { makeAnimal, animate, SPECIES } from './animals.js';
 import * as W from './world.js';
+import * as THREE from 'three';
 import { rng, clamp, lerp, smooth, angDiff, TAU } from './util.js';
 import { SE, initSeason, updateSeason, anchorOf } from './season.js';
 
@@ -79,7 +80,7 @@ function updatePlayer(dt, inp) {
   // actie (E): drinken of eten
   G.hint = null;
   const nearWater = W.waterDist(p.x, p.z) < 1.6 && h0 < 0.45 && h0 > -0.5;
-  let carc = null; for (const c of G.carcasses) if (c.meat > 0 && Math.hypot(c.x - p.x, c.z - p.z) < 2.6) carc = c;
+  let carc = null; for (const c of G.carcasses) if (c.meat > 0 && Math.hypot(c.x - p.x, c.z - p.z) < 2.3 + (c.S ? c.S.L * 0.6 : 0.3)) carc = c;
   if (!p.act && p.lock <= 0 && G.hooks.act && G.hooks.act(p, inp)) { /* de troep handelt de actie af */ }
   else if (!p.act && p.lock <= 0) {
     if (p.drag) G.hint = ['X', 'Prooi loslaten']; else if (carc) G.hint = ['E', 'Eten  ·  X slepen']; else if (nearWater) G.hint = ['E', 'Drinken'];
@@ -143,12 +144,15 @@ function updatePlayer(dt, inp) {
   const rest = p.act === 'rest';
   p.hunger = Math.max(0, p.hunger - dt * (rest ? 0.3 : 0.095) * (sprinting ? 2 : 1) * G.diff.drain);
   p.thirst = Math.max(0, p.thirst - dt * G.diff.drain * (rest ? 0.4 : 0.13) * (1 + G.heat * (G.shade ? 0.3 : 1.1)) * (SE.dry ? (SE.severe ? 1.6 : 1.25) : 1) * (1 - 0.5 * SE.rain));
-  if (p.drag) { const c = p.drag; c.x = p.x - Math.cos(p.h) * 1.5; c.z = p.z - Math.sin(p.h) * 1.5; c.h = p.h + 1.2; }
+  if (p.drag) { const c = p.drag, m = catPt(p, 'mouth'), t = m && preyPt(c, 'neck');
+    if (t) { const ch = Math.cos(p.h), sh = Math.sin(p.h), k = 1 - Math.exp(-dt * 6); c.h += angDiff(c.h, p.h + 0.35) * k; p.mf = lerp(p.mf ?? 1.1, m.f, k);
+      c.x += (p.x + ch * p.mf - t.x) * Math.min(1, k * 2.5); c.z += (p.z + sh * p.mf - t.z) * Math.min(1, k * 2.5); p.dip = clamp((p.dip || 0) + (m.y - t.y - 0.02) * 1.6 * k, -0.2, 1.3); }
+    else { c.x = p.x - Math.cos(p.h) * 1.5; c.z = p.z - Math.sin(p.h) * 1.5; c.h = p.h + 1.2; } }
   if (p.act === 'drink') { p.thirst = Math.min(100, p.thirst + 17 * dt); if (p.thirst >= 99.5) { p.act = null; } if (p.thirst > 70) goal('drink'); if (!nearWater) p.act = null; }
   if (p.act === 'eat') {
     const c = p.carc; if (!c || c.meat <= 0 || p.hunger >= 99.5) { p.act = null; if (p.hunger >= 95) goal('eat'); }
-    else { const a = 10 * dt; c.meat -= a; c.eaten = true; p.hunger = Math.min(100, p.hunger + a * 1.05 * G.mod.eat); p.health = Math.min(100, p.health + 2 * G.mod.heal * dt); const th = Math.atan2(c.z - p.z, c.x - p.x); p.h += angDiff(p.h, th) * 0.1;
-      if (c.S && c.A && !c.A.cat) { const dd = (G.eatD ?? 1.2) + c.S.bellyW, ex = c.x + Math.sin(c.h) * dd, ez = c.z - Math.cos(c.h) * dd, k2 = 1 - Math.exp(-dt * 3); if (Math.hypot(ex - p.x, ez - p.z) < 5 && passable(ex, ez, 0.5)) { p.x = lerp(p.x, ex, k2); p.z = lerp(p.z, ez, k2); } } if (p.hunger > 92) goal('eat'); }
+    else { const a = 10 * dt; c.meat -= a; c.eaten = true; p.hunger = Math.min(100, p.hunger + a * 1.05 * G.mod.eat); p.health = Math.min(100, p.health + 2 * G.mod.heal * dt); if (!c.A || c.A.cat || !p.A.cat) { const th = Math.atan2(c.z - p.z, c.x - p.x); p.h += angDiff(p.h, th) * 0.1; }
+      feed(p, c, dt); if (p.hunger > 92) goal('eat'); }
   }
   if (p.hunger <= 0 || p.thirst <= 0) { p.health -= dt * (p.hunger <= 0 && p.thirst <= 0 ? 1.6 : 0.8); }
   else if (p.hunger > 35 && p.thirst > 35) p.health = Math.min(100, p.health + dt * (rest ? 1.6 : 0.35) * G.mod.heal);
@@ -163,8 +167,50 @@ function updatePlayer(dt, inp) {
   if (G.grip && !G.dead) { const g = G.grip; p.x = g.px; p.z = g.pz; p.h = g.phd; p.vx = p.vz = 0; p.speed = 0; mode = g.ph === 'drag' ? 'hang' : 'bite'; jump = g.dy; shake = g.ph === 'drag' ? 0.6 : g.thr; p.mode = mode; }
   else if (p.act === 'eat') shake = 0.5 + 0.5 * Math.sin(G.clock * 2.4);
   place(p, jump + (p.inWater ? Math.max(0, -h0 - 0.55) * -0.5 : 0));
-  if (mode === 'hang') p.A.root.rotation.z = 0.42;
-  animate(p.A, dt, { speed: p.leap ? 0 : p.speed, mode, shake });
+  if (!G.grip && p.act !== 'eat' && !p.drag) p.dip = lerp(p.dip || 0, 0, 1 - Math.exp(-dt * 6));
+  animate(p.A, dt, { speed: p.leap ? 0 : p.speed, mode, shake, dip: p.dip || 0, low: p.low || 0, rear: G.grip ? G.grip.rear : 1 });
+}
+
+// ---- raakpunten: waar zit de bek (of de voorpoten) van de leeuw echt, en waar het lijf van de prooi ----
+// Gemeten aan de botten van het model, zodat de bek het dier ook echt raakt (niet geschat).
+const _v = new THREE.Vector3();
+export function catPt(e, what) {
+  const A = e.A; if (!A || !A.cat || !A.bones) return null;
+  if (!A._bp) { const f = re => A.bones.filter(b => re.test(b.name) && !/_0$/.test(b.name)); A._bp = { jaw: f(/Head_Jaw/)[0], top: f(/Head_Top/)[0], paws: f(/FrontLeg_Ankle/) }; }
+  const B = A._bp; if (!B.jaw || !B.top || !B.paws.length) return null;
+  A.root.updateMatrixWorld(true);
+  const r = A.root.position, c = Math.cos(e.h), s = Math.sin(e.h), F = m => (m[12] - r.x) * c + (m[14] - r.z) * s;
+  if (what === 'paws') { let f = 0, y = 0; for (const b of B.paws) { const m = b.matrixWorld.elements; f += F(m); y += m[13]; } return { f: f / B.paws.length, y: y / B.paws.length - 0.1 }; }
+  const j = B.jaw.matrixWorld.elements, t = B.top.matrixWorld.elements;
+  return { f: lerp(F(j), F(t), 0.85), y: Math.min(j[13], t[13]) - 0.04 };
+}
+// punt op de prooi in de wereld: 'neck' (keel), 'rump' (boven op het kruis), 'flank' (zij van het liggende lijf; side 1 = rugkant, -1 = buikkant; along -1..1 langs het lijf)
+export function preyPt(q, part, side = 1, along = 0) {
+  const A = q.A, S = q.S; if (!A || A.cat || !A.body || !A.neck || !S) return null;
+  A.root.updateMatrixWorld(true);
+  const topH = S.hp + 0.03, topS = S.sh + 0.06, hipC = topH - S.hipH, midC = lerp(topH, topS, 0.5) - 0.02 - S.bellyH;
+  if (part === 'neck') A.neck.localToWorld(_v.set(S.neckLen * 0.5, 0, 0));
+  else if (part === 'rump') A.body.localToWorld(_v.set(-S.L / 2 + 0.2, hipC + S.hipH * 0.85, 0));
+  else if (part === 'back') A.body.localToWorld(_v.set(-S.L / 2 + Math.min(0.5, S.L * 0.4), hipC + S.hipH * 0.9, 0));
+  else A.body.localToWorld(_v.set(along * S.L * 0.5, midC + side * S.bellyH * 0.55, -S.bellyW * 0.55));
+  const r = A.root.position;
+  return { x: _v.x - r.x + q.x, z: _v.z - r.z + q.z, y: _v.y };
+}
+// eten: zet de eter zo neer dat zijn bek in het karkas zit; geeft terug of het gelukt is
+export function feed(e, c, dt, sd, al) {
+  if (!c.S || !c.A || c.A.cat) return false;
+  const bx = -Math.sin(c.h), bz = Math.cos(c.h), fx = Math.cos(c.h), fz = Math.sin(c.h), L = c.S.L;
+  // het liggende lijf ligt naast het middelpunt van het dier: meet eerst waar het echt ligt
+  const o = preyPt(c, 'flank', 0, 0); if (!o) return false;
+  const side = sd ?? ((e.x - o.x) * bx + (e.z - o.z) * bz >= 0 ? 1 : -1), along = al ?? clamp(((e.x - o.x) * fx + (e.z - o.z) * fz) / (L * 0.5), -0.55, 0.3);
+  const m = catPt(e, 'mouth'), t = preyPt(c, 'flank', side, along); if (!m || !t) return false;
+  const th = Math.atan2(t.z - e.z, t.x - e.x), k = 1 - Math.exp(-dt * 4);
+  e.h += angDiff(e.h, th) * Math.min(1, dt * 5); e.mf = lerp(e.mf ?? 1.05, m.f, k);
+  const ex = t.x - Math.cos(th) * e.mf, ez = t.z - Math.sin(th) * e.mf;
+  if (Math.hypot(ex - e.x, ez - e.z) < 5 && passable(ex, ez, 0.5)) { e.x = lerp(e.x, ex, k); e.z = lerp(e.z, ez, k); }
+  e.dip = clamp((e.dip || 0) + (m.y - t.y + 0.03) * 1.6 * k, -0.2, 1.3);
+  e.low = clamp((e.low || 0) + (e.dip > 1.05 ? (m.y - t.y + 0.03) * 1.2 * k : e.dip < 0.5 ? -k * 0.3 : 0), 0, 1);   // kleine prooi: de leeuw gaat erbij liggen
+  return true;
 }
 
 // De sprong raakt: de leeuw slaat zijn klauwen in de prooi. Lukt de greep, dan begint de worsteling (G.grip):
@@ -207,7 +253,10 @@ function updateGrip(dt, inp) {
     // de prooi rent door met de leeuw op haar rug, slingert en zakt door de achterpoten
     q.speed = lerp(q.speed, 0, 1 - Math.exp(-dt * 1.7)); q.h += Math.sin(g.t * 8) * 1.1 * dt * g.side;
     const nx = q.x + fx * q.speed * dt, nz = q.z + fz * q.speed * dt; if (passable(nx, nz, 0.6)) { q.x = nx; q.z = nz; } else q.speed *= 0.5;
-    const back = (S.L * 0.5 + 0.2) * sc; g.px = q.x - fx * back; g.pz = q.z - fz * back; g.phd = q.h; g.dy = S.hp * 0.42 * sc; g.thr = 0.6; g.holding = true;
+    // de leeuw staat op zijn achterpoten, voorpoten boven op het kruis van de prooi, bek in de rug
+    const kk = 1 - Math.exp(-dt * 9), c0 = catPt(p, 'paws'), m0 = catPt(p, 'mouth'), t0 = preyPt(q, 'back'); g.dy = 0; g.thr = 0.6; g.holding = true; g.phd = q.h;
+    if (c0 && m0 && t0) { g.pf = lerp(g.pf ?? 1.25, m0.f, kk); g.rear = clamp((g.rear ?? 0.8) + (t0.y - 0.12 - c0.y) * 1.4 * kk, 0.12, 1); g.px = lerp(g.px, t0.x - fx * g.pf, 1 - Math.exp(-dt * 25)); g.pz = lerp(g.pz, t0.z - fz * g.pf, 1 - Math.exp(-dt * 25)); p.dip = clamp((p.dip || 0) + (m0.y - t0.y - 0.02) * 2.2 * kk, -0.2, 1.3); }
+    else { const back = (S.L * 0.5 + 0.2) * sc; g.px = q.x - fx * back; g.pz = q.z - fz * back; g.dy = S.hp * 0.42 * sc; }
     if (g.t >= g.dragT) { g.ph = 'fall'; g.t = 0; G.shake = 0.45; emit('fall', '', { q }); }
     if (q.vis) { place(q); animate(q.A, dt, { speed: Math.max(q.speed, 3), mode: 'move', sag: Math.min(1, g.t / g.dragT) }); }
     return;
@@ -216,7 +265,8 @@ function updateGrip(dt, inp) {
   q.speed = 0;
   const reach = (S.L * 0.5 + S.chestW * 0.6 + S.neckLen * 0.55) * sc, bx = -fz, bz = fx;   // de rug van de prooi wijst naar (bx, bz)
   const thx = q.x + fx * reach + bx * 0.1, thz = q.z + fz * reach + bz * 0.1, ux = bx * 0.8 + fx * 0.6, uz = bz * 0.8 + fz * 0.6, dl = G.gripD ?? 1.25;   // de bek van de leeuw zit ruim een meter voor zijn midden
-  const tx = thx + ux * dl, tz = thz + uz * dl, k = 1 - Math.exp(-dt * 7);
+  let tx = thx + ux * dl, tz = thz + uz * dl; const k = 1 - Math.exp(-dt * 7), c1 = catPt(p, 'mouth'), t1 = preyPt(q, 'neck');
+  if (c1 && t1) { g.mf = lerp(g.mf ?? 1.05, c1.f, k); tx = t1.x + ux * g.mf; tz = t1.z + uz * g.mf; p.dip = clamp((p.dip || 0) + (c1.y - t1.y - 0.03) * 1.6 * k, -0.2, 1.3); }
   g.px = lerp(g.px, tx, k); g.pz = lerp(g.pz, tz, k); g.dy = lerp(g.dy, 0, k);
   g.phd += angDiff(g.phd, Math.atan2(-uz, -ux)) * k;
   if (g.ph === 'fall' && g.t > 0.55) { g.ph = 'bite'; g.t = 0; }

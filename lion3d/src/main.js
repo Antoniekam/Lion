@@ -10,7 +10,7 @@ import { makeDetailTextures, makeHeightTexture, makeTerrain, makeWater } from '.
 import { makeGrass } from './grass.js';
 import { makeFlora } from './flora.js';
 import { makeSky } from './sky.js';
-import { G, initGame, update, goal, place, setDiff, takeDown } from './game.js';
+import { catPt, preyPt, G, initGame, update, goal, place, setDiff, takeDown } from './game.js';
 import { animate, makeAnimal, SPECIES } from './animals.js';
 import { P, initPride, onKill, setChapter } from './pride.js';
 import { RL, RN, saveRealm, loadRealm } from './realm.js';
@@ -165,6 +165,7 @@ function updateCamera(dt, title) {
   if (title) cam.tyaw += dt * 0.05;
   cam.kc = lerp(cam.kc, g ? 1 : 0, 1 - Math.exp(-dt * (g ? 4 : 1.6)));
   if (fix && !g && (p.speed > 0.6 || p.leap)) cam.tyaw += angDiff(cam.tyaw, p.h + Math.PI) * (1 - Math.exp(-dt * (p.speed > 7 ? 3.4 : 2.4)));
+  if (fix && g && g.ph === 'drag') cam.tyaw += angDiff(cam.tyaw, g.q.h + Math.PI + g.side * 1.1) * (1 - Math.exp(-dt * 6));   // van opzij, anders staat de leeuw voor de prooi
   let tp = fix ? 0.25 : cam.tpitch, td = fix ? cam.fdist : cam.tdist, tf = fix ? 46 : 30, up = fix ? 1.55 : 0.8;
   if (cam.kc > 0.01) { tp = lerp(tp, fix ? 0.3 : 0.5, cam.kc); td = lerp(td, Math.min(td, fix ? 7.5 : 11.5), cam.kc); up = lerp(up, 0.9, cam.kc); }
   cam.yaw = lerp(cam.yaw, cam.tyaw, 1 - Math.exp(-dt * 8)); cam.pitch = lerp(cam.pitch, tp, 1 - Math.exp(-dt * (fix ? 4 : 8))); cam.dist = lerp(cam.dist, td, 1 - Math.exp(-dt * (g ? 3.5 : 6)));
@@ -416,7 +417,7 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 initDenUI($('den')); $('kcam').textContent = cam.fix ? 'camera vrij' : 'camera vast';
-window.LION = { H, RU, AUTO, autoStep, command, practice, handleEvents, setOverlay, drawMini, F, makeAnimal, SPECIES, place, G, W, P, RL, D, V, SE, TR, DN, L, X, startFire, takeDown, toggleDen, onKill, animate, cam, frame, update, save, load, setChapter, start, inp, keys, sky, renderer, scene, camera, THREE, GO, setCamFix, setPaused: (v) => { paused = v; } };
+window.LION = { H, RU, AUTO, autoStep, command, practice, handleEvents, setOverlay, drawMini, F, makeAnimal, SPECIES, place, G, W, P, RL, D, V, SE, TR, DN, L, X, startFire, takeDown, toggleDen, onKill, animate, cam, frame, update, save, load, setChapter, start, inp, keys, sky, renderer, scene, camera, THREE, GO, setCamFix, catPt, preyPt, setPaused: (v) => { paused = v; } };
 frame(0.016);
 $('load').style.opacity = 0; setTimeout(() => $('load').remove(), 700);
 if (!qs.get('manual')) requestAnimationFrame((t) => { last = t; loop(t); });
